@@ -51,6 +51,34 @@ const laboratoryPlatforms = [
   createPlatform(0.68, 0.79, 0.24, 0.025)
 ];
 
+const tungstenCapstan = {
+  normalizedX: 0.5,
+  normalizedY: 0.765,
+  width: 150,
+  height: 120,
+  rotation: 0,
+  rotationSpeed: 0.72,
+  interactionRange: 118,
+  inRange: false
+};
+
+function getCapstanPosition() {
+  return {
+    x: gameState.viewportWidth * tungstenCapstan.normalizedX,
+    y: gameState.viewportHeight * tungstenCapstan.normalizedY
+  };
+}
+
+function updateCapstan(deltaTime) {
+  tungstenCapstan.rotation += tungstenCapstan.rotationSpeed * deltaTime;
+  const position = getCapstanPosition();
+  const playerCenterX = player.x + player.width * 0.5;
+  const playerCenterY = player.y + player.height * 0.5;
+  tungstenCapstan.inRange =
+    Math.hypot(playerCenterX - position.x, playerCenterY - position.y) <=
+    tungstenCapstan.interactionRange;
+}
+
 function getPlatformRect(platform) {
   return {
     x: gameState.viewportWidth * platform.x,
@@ -504,6 +532,96 @@ function drawPlatforms(width, height) {
   context.restore();
 }
 
+function drawTungstenCapstan(elapsedTime) {
+  const position = getCapstanPosition();
+  const scale = Math.max(0.68, Math.min(gameState.viewportWidth / 1280, gameState.viewportHeight / 720));
+
+  context.save();
+  context.translate(position.x, position.y);
+  context.scale(scale, scale);
+
+  context.strokeStyle = tungstenCapstan.inRange
+    ? "rgba(121, 213, 208, 0.58)"
+    : "rgba(255, 173, 67, 0.16)";
+  context.lineWidth = 2;
+  context.setLineDash([7, 8]);
+  context.beginPath();
+  context.arc(0, 0, tungstenCapstan.interactionRange / scale, 0, Math.PI * 2);
+  context.stroke();
+  context.setLineDash([]);
+
+  context.fillStyle = "#09090d";
+  context.fillRect(-70, -38, 20, 92);
+  context.fillRect(50, -38, 20, 92);
+  context.strokeStyle = "#77727a";
+  context.lineWidth = 5;
+  context.strokeRect(-70, -38, 20, 92);
+  context.strokeRect(50, -38, 20, 92);
+
+  context.fillStyle = "#24232a";
+  context.fillRect(-78, 47, 156, 17);
+  context.strokeStyle = "#aaa5a0";
+  context.lineWidth = 3;
+  context.strokeRect(-78, 47, 156, 17);
+
+  context.save();
+  context.rotate(tungstenCapstan.rotation);
+  const drumGradient = context.createLinearGradient(-48, -34, 48, 34);
+  drumGradient.addColorStop(0, "#5f5b63");
+  drumGradient.addColorStop(0.22, "#bbb5ad");
+  drumGradient.addColorStop(0.5, "#343239");
+  drumGradient.addColorStop(0.78, "#918d91");
+  drumGradient.addColorStop(1, "#25232a");
+  context.fillStyle = drumGradient;
+  context.strokeStyle = "#151419";
+  context.lineWidth = 5;
+  context.beginPath();
+  context.moveTo(-40, -44);
+  context.lineTo(40, -44);
+  context.quadraticCurveTo(53, -44, 53, -31);
+  context.lineTo(53, 31);
+  context.quadraticCurveTo(53, 44, 40, 44);
+  context.lineTo(-40, 44);
+  context.quadraticCurveTo(-53, 44, -53, 31);
+  context.lineTo(-53, -31);
+  context.quadraticCurveTo(-53, -44, -40, -44);
+  context.closePath();
+  context.fill();
+  context.stroke();
+
+  context.strokeStyle = "#aaa5a0";
+  context.lineWidth = 4;
+  for (let spoke = 0; spoke < 8; spoke += 1) {
+    context.save();
+    context.rotate((Math.PI * 2 * spoke) / 8);
+    context.beginPath();
+    context.moveTo(13, 0);
+    context.lineTo(42, 0);
+    context.stroke();
+    context.restore();
+  }
+  context.restore();
+
+  const pulse = 0.82 + Math.sin(elapsedTime * 4.2) * 0.12;
+  context.shadowColor = "#ffad43";
+  context.shadowBlur = 24 * pulse;
+  context.fillStyle = "#ffd38a";
+  context.beginPath();
+  context.arc(0, 0, 7 + pulse * 2, 0, Math.PI * 2);
+  context.fill();
+
+  context.shadowBlur = 10;
+  context.strokeStyle = "#fff0c7";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(-18, 0);
+  context.quadraticCurveTo(-9, -12, 0, 0);
+  context.quadraticCurveTo(9, 12, 18, 0);
+  context.stroke();
+
+  context.restore();
+}
+
 function drawLaboratory(elapsedTime) {
   if (!context) {
     return;
@@ -517,6 +635,7 @@ function drawLaboratory(elapsedTime) {
   drawAtmosphericLighting(width, height, elapsedTime);
   drawTungstenMachinery(width, height, elapsedTime);
   drawPlatforms(width, height);
+  drawTungstenCapstan(elapsedTime);
 
   context.save();
   context.fillStyle = "rgba(255, 173, 67, 0.22)";
@@ -555,6 +674,7 @@ function runLoadingSequence() {
 
 function update(deltaTime) {
   gameState.elapsedTime += deltaTime;
+  updateCapstan(deltaTime);
 
   const movingLeft = pressedKeys.has("arrowleft") || pressedKeys.has("a");
   const movingRight = pressedKeys.has("arrowright") || pressedKeys.has("d");
