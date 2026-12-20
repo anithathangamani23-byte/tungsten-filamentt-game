@@ -11,7 +11,9 @@ const gameState = {
   lastFrameTime: 0,
   viewportWidth: 1280,
   viewportHeight: 720,
-  pixelRatio: 1
+  pixelRatio: 1,
+  completed: false,
+  victoryAction: null
 };
 
 const levelOneTutorial = {
@@ -468,6 +470,16 @@ function updateBarge(deltaTime) {
   barge.progress = travelDistance > 0
     ? Math.max(0, Math.min(1, (barge.startNormalizedX - barge.normalizedX) / travelDistance))
     : 1;
+
+  if (
+    barrierPhaseSystem.level === 1 &&
+    barge.progress >= 0.995 &&
+    !gameState.completed
+  ) {
+    gameState.completed = true;
+    barge.velocityX = 0;
+    tungstenCapstan.active = false;
+  }
 }
 
 function getCapstanPosition() {
@@ -1665,6 +1677,54 @@ function drawLaboratory(elapsedTime) {
     context.fillRect(0, 0, width, height);
     context.restore();
   }
+
+  function drawLevelOneVictory() {
+    if (!gameState.completed) {
+      return;
+    }
+
+    const width = gameState.viewportWidth;
+    const height = gameState.viewportHeight;
+    const panelWidth = Math.min(520, width * 0.78);
+    const panelHeight = 280;
+    const panelX = width * 0.5 - panelWidth * 0.5;
+    const panelY = height * 0.5 - panelHeight * 0.5;
+
+    context.save();
+    context.fillStyle = "rgba(5, 5, 8, 0.88)";
+    context.fillRect(0, 0, width, height);
+    context.fillStyle = "#15131a";
+    context.strokeStyle = "#79d5d0";
+    context.lineWidth = 2;
+    context.fillRect(panelX, panelY, panelWidth, panelHeight);
+    context.strokeRect(panelX, panelY, panelWidth, panelHeight);
+
+    context.textAlign = "center";
+    context.fillStyle = "#ffad43";
+    context.font = `${Math.max(24, width * 0.032)}px monospace`;
+    context.fillText("LEVEL 1 COMPLETE", width * 0.5, panelY + 58);
+    context.fillStyle = "#dcd5c6";
+    context.font = "13px monospace";
+    context.fillText("The heavy barge has reached the destination.", width * 0.5, panelY + 102);
+    context.fillStyle = "#79d5d0";
+    context.font = "11px monospace";
+
+    const levelTwoButton = { x: panelX + 44, y: panelY + 150, width: panelWidth - 88, height: 42 };
+    const replayButton = { x: panelX + 44, y: panelY + 204, width: panelWidth - 88, height: 42 };
+    [levelTwoButton, replayButton].forEach((button) => {
+      context.fillStyle = "#24232a";
+      context.fillRect(button.x, button.y, button.width, button.height);
+      context.strokeStyle = "#aaa5a0";
+      context.strokeRect(button.x, button.y, button.width, button.height);
+    });
+
+    context.fillStyle = "#79d5d0";
+    context.fillText("CONTINUE TO LEVEL 2", width * 0.5, levelTwoButton.y + 27);
+    context.fillStyle = "#dcd5c6";
+    context.fillText("REPLAY LEVEL 1", width * 0.5, replayButton.y + 27);
+
+    context.restore();
+  }
 }
 
 function runLoadingSequence() {
@@ -1693,6 +1753,11 @@ function runLoadingSequence() {
 }
 
 function update(deltaTime) {
+  if (gameState.completed || gameState.lost) {
+    gameState.elapsedTime += deltaTime;
+    return;
+  }
+
   gameState.elapsedTime += deltaTime;
   player.invulnerableFor = Math.max(0, player.invulnerableFor - deltaTime);
   player.damageFlash = Math.max(0, player.damageFlash - deltaTime * 3.4);
@@ -1890,6 +1955,7 @@ function render() {
   clearCanvas();
   drawLaboratory(gameState.elapsedTime);
   drawPlayer(gameState.elapsedTime);
+  drawLevelOneVictory();
 }
 
 function gameLoop(timestamp) {
@@ -1930,6 +1996,47 @@ function initializeGame() {
 }
 
 window.addEventListener("resize", resizeCanvas);
+
+canvas.addEventListener("click", (event) => {
+  if (!gameState.completed) {
+    return;
+  }
+
+  const bounds = canvas.getBoundingClientRect();
+  const scaleX = gameState.viewportWidth / bounds.width;
+  const scaleY = gameState.viewportHeight / bounds.height;
+  const x = (event.clientX - bounds.left) * scaleX;
+  const y = (event.clientY - bounds.top) * scaleY;
+  const panelWidth = Math.min(520, gameState.viewportWidth * 0.78);
+  const panelHeight = 280;
+  const panelX = gameState.viewportWidth * 0.5 - panelWidth * 0.5;
+  const panelY = gameState.viewportHeight * 0.5 - panelHeight * 0.5;
+
+  if (
+    x >= panelX + 44 &&
+    x <= panelX + panelWidth - 44 &&
+    y >= panelY + 150 &&
+    y <= panelY + 192
+  ) {
+    setBarrierLevel(2);
+    laboratoryCurrent.levelPreset = "medium";
+    gameState.completed = false;
+  } else if (
+    x >= panelX + 44 &&
+    x <= panelX + panelWidth - 44 &&
+    y >= panelY + 204 &&
+    y <= panelY + 246
+  ) {
+    barge.normalizedX = barge.startNormalizedX;
+    barge.velocityX = 0;
+    barge.progress = 0;
+    tungstenCapstan.chainLength = 520;
+    tungstenCapstan.active = false;
+    initializePlayer();
+    setBarrierLevel(1);
+    gameState.completed = false;
+  }
+});
 
 window.addEventListener("keydown", (event) => {
   const key = event.code === "Space" ? "space" : event.key.toLowerCase();
