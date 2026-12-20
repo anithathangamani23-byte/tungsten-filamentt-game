@@ -930,10 +930,8 @@ function clearCanvas() {
     return;
   }
 
-  context.save();
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.clearRect(0, 0, canvas.width, canvas.height);
-  context.restore();
   context.setTransform(
     gameState.pixelRatio,
     0,
@@ -1757,127 +1755,6 @@ function drawAnchorChain() {
   context.lineTo(anchor.x - 13, anchor.y + 17);
   context.closePath();
   context.stroke();
-
-  context.restore();
-}
-
-function drawLegacyCapstanHUD() {
-  const width = gameState.viewportWidth;
-  const height = gameState.viewportHeight;
-  const position = getCapstanPosition();
-
-  context.save();
-  context.textAlign = "center";
-  context.textBaseline = "middle";
-
-  if (tungstenCapstan.inRange && !tungstenCapstan.active) {
-    const promptY = position.y - Math.max(90, height * 0.14);
-    context.fillStyle = "rgba(9, 8, 13, 0.88)";
-    context.fillRect(position.x - 86, promptY - 20, 172, 40);
-    context.strokeStyle = "#79d5d0";
-    context.lineWidth = 1;
-    context.strokeRect(position.x - 86, promptY - 20, 172, 40);
-    context.fillStyle = "#79d5d0";
-    context.font = `${Math.max(11, width * 0.011)}px monospace`;
-    context.fillText("[ E ] ENGAGE CAPSTAN", position.x, promptY);
-  }
-
-  if (tungstenCapstan.active) {
-    context.fillStyle = "rgba(9, 8, 13, 0.9)";
-    context.fillRect(18, 18, Math.min(280, width * 0.34), 74);
-    context.strokeStyle = "#ffad43";
-    context.strokeRect(18, 18, Math.min(280, width * 0.34), 74);
-    context.fillStyle = "#ffd38a";
-    context.font = `${Math.max(12, width * 0.012)}px monospace`;
-    context.textAlign = "left";
-    context.fillText("CAPSTAN ENGAGED", 34, 38);
-    context.fillStyle = "#79d5d0";
-    context.font = `${Math.max(10, width * 0.009)}px monospace`;
-    context.fillText("E: ratchet  |  E/Escape: release", 34, 60);
-    context.fillStyle = "#302e35";
-    context.fillRect(34, 70, 220, 8);
-    context.fillStyle = "#ffad43";
-    context.fillRect(34, 70, 220 * barge.progress, 8);
-  }
-
-  context.fillStyle = "rgba(9, 8, 13, 0.82)";
-  context.fillRect(width - 214, 18, 196, 86);
-  context.strokeStyle = "#77727a";
-  context.strokeRect(width - 214, 18, 196, 86);
-  context.textAlign = "left";
-  context.fillStyle = "#aaa5a0";
-  context.font = `${Math.max(10, width * 0.009)}px monospace`;
-  context.fillText("BARGE HAULING", width - 198, 38);
-  context.fillStyle = "#79d5d0";
-  context.fillText(`${Math.round(barge.progress * 100)}% COMPLETE`, width - 198, 57);
-  context.fillStyle = "#aaa5a0";
-  context.fillText("CURRENT", width - 198, 76);
-  context.fillStyle =
-    laboratoryCurrent.strength > 0.75 ? "#ff7548" :
-    laboratoryCurrent.strength > 0.5 ? "#ffad43" : "#79d5d0";
-  context.fillText(
-    `${laboratoryCurrent.levelPreset.toUpperCase()} ${Math.round(laboratoryCurrent.strength * 100)}%`,
-    width - 198,
-    95
-  );
-
-  if (barrierPhaseSystem.level === 2) {
-    context.fillStyle = "rgba(9, 8, 13, 0.88)";
-    context.fillRect(18, height - 100, 210, 42);
-    context.strokeStyle = "#77727a";
-    context.strokeRect(18, height - 100, 210, 42);
-    context.fillStyle = "#79d5d0";
-    context.textAlign = "left";
-    context.font = "10px monospace";
-    context.fillText(
-      `UPPER ${Math.round(levelTwoBarges[0].progress * 100)}%  |  LOWER ${Math.round(levelTwoBarges[1].progress * 100)}%`,
-      30,
-      height - 75
-    );
-  }
-
-  const activePhase = barrierPhaseSystem.phases[barrierPhaseSystem.phaseIndex];
-  const phasePalette = barrierPalette[activePhase];
-  context.fillStyle = "rgba(9, 8, 13, 0.88)";
-  context.fillRect(width * 0.5 - 94, height - 62, 188, 44);
-  context.strokeStyle = phasePalette.core;
-  context.strokeRect(width * 0.5 - 94, height - 62, 188, 44);
-  context.textAlign = "center";
-  context.fillStyle = phasePalette.core;
-  context.fillText(
-    `${activePhase.toUpperCase()} PHASE // ${getBarrierPhaseRemaining().toFixed(1)}s`,
-    width * 0.5,
-    height - 40
-  );
-
-  const hazardousAnode = getActiveGlassAnodes().find((anode) =>
-    ["warning", "overheat"].includes(anode.state)
-  );
-  if (hazardousAnode) {
-    const warningColor = hazardousAnode.state === "overheat" ? "#ff2438" : "#ffad43";
-    context.fillStyle = "rgba(9, 8, 13, 0.9)";
-    context.fillRect(width * 0.5 - 120, 78, 240, 38);
-    context.strokeStyle = warningColor;
-    context.strokeRect(width * 0.5 - 120, 78, 240, 38);
-    context.fillStyle = warningColor;
-    context.fillText(
-      `${hazardousAnode.state.toUpperCase()} // ${Math.round(hazardousAnode.temperature)} C`,
-      width * 0.5,
-      97
-    );
-  }
-
-  const healthWidth = 180;
-  context.fillStyle = "rgba(9, 8, 13, 0.9)";
-  context.fillRect(18, height - 52, healthWidth + 32, 34);
-  context.strokeStyle = player.damageFlash > 0 ? "#ff2438" : "#77727a";
-  context.strokeRect(18, height - 52, healthWidth + 32, 34);
-  context.textAlign = "left";
-  context.fillStyle = "#aaa5a0";
-  context.font = "10px monospace";
-  context.fillText("HEALTH", 30, height - 35);
-  context.fillStyle = player.health > 35 ? "#79d5d0" : "#ff4d55";
-  context.fillRect(78, height - 44, healthWidth * (player.health / player.maxHealth), 10);
 
   context.restore();
 }
