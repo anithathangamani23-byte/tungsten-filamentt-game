@@ -149,7 +149,7 @@ function createGlassAnode(normalizedX, normalizedY, normalizedWidth, normalizedH
 
 const glassAnodeHazardSettings = {
   1: { activeDuration: 6, cooldownDuration: 5, warningThreshold: 82, heatingRate: 13, coolingRate: 10 },
-  2: { activeDuration: 4.5, cooldownDuration: 7, warningThreshold: 76, heatingRate: 18, coolingRate: 8 }
+  2: { activeDuration: 3.8, cooldownDuration: 5.5, warningThreshold: 68, heatingRate: 24, coolingRate: 6.5 }
 };
 
 function getAnodeHazardSettings() {
@@ -236,7 +236,7 @@ const barrierPhaseSystem = {
   warningSeconds: 3,
   timings: {
     1: { red: 18, amber: 16, cyan: 18 },
-    2: { red: 10, amber: 9, cyan: 11 }
+    2: { red: 7.5, amber: 6.5, cyan: 8 }
   },
   rules: {
     1: { collisionGrace: 0.08, bargeCollisionBuffer: 8, feedbackIntensity: 1 },
@@ -346,7 +346,7 @@ const laboratoryCurrent = {
   presets: {
     calm: 0.35,
     medium: 0.65,
-    strong: 0.95
+    strong: 1
   },
   strength: 0.65,
   direction: 1,
@@ -459,6 +459,13 @@ const levelTwoBarges = [
   }
 ];
 
+const levelTwoDifficulty = {
+  currentMultiplier: 1.18,
+  haulingForceMultiplier: 0.9,
+  anodeDamage: 25,
+  destinationTolerance: 0.995
+};
+
 const levelOneConfig = {
   name: "Guided Starter",
   environment: "calm",
@@ -522,11 +529,13 @@ function updateLevelTwoHauling(deltaTime) {
       targetBarge.velocityX *= Math.pow(0.08, deltaTime);
     } else {
       const haulingForce =
-        capstan.rotationSpeed > 0.01 ? capstan.rotationSpeed * 820 : 0;
+        capstan.rotationSpeed > 0.01
+          ? capstan.rotationSpeed * 820 * levelTwoDifficulty.haulingForceMultiplier
+          : 0;
       const currentForce =
         targetBarge.weight *
         laboratoryCurrent.direction *
-        laboratoryCurrent.strength *
+        Math.min(1.2, laboratoryCurrent.strength * levelTwoDifficulty.currentMultiplier) *
         (0.58 + targetBarge.currentResistance);
       const resistance =
         targetBarge.weight *
@@ -550,13 +559,20 @@ function updateLevelTwoHauling(deltaTime) {
       targetBarge.progress = travel > 0
         ? Math.max(0, Math.min(1, (targetBarge.startNormalizedX - targetBarge.normalizedX) / travel))
         : 1;
-      if (targetBarge.progress >= 0.995) {
+      if (targetBarge.progress >= levelTwoDifficulty.destinationTolerance) {
         targetBarge.progress = 1;
         targetBarge.completed = true;
         targetBarge.velocityX = 0;
       }
     }
   });
+
+  if (
+    barrierPhaseSystem.level === 2 &&
+    levelTwoBarges.every((targetBarge) => targetBarge.completed)
+  ) {
+    gameState.completed = true;
+  }
 }
 
 function updateBarge(deltaTime) {
@@ -2007,6 +2023,51 @@ function drawLaboratory(elapsedTime) {
 
     context.restore();
   }
+
+  function drawLevelTwoVictory() {
+    if (!gameState.completed || barrierPhaseSystem.level !== 2) {
+      return;
+    }
+
+    const width = gameState.viewportWidth;
+    const height = gameState.viewportHeight;
+    const panelWidth = Math.min(560, width * 0.82);
+    const panelHeight = 320;
+    const panelX = width * 0.5 - panelWidth * 0.5;
+    const panelY = height * 0.5 - panelHeight * 0.5;
+
+    context.save();
+    context.fillStyle = "rgba(5, 5, 8, 0.9)";
+    context.fillRect(0, 0, width, height);
+    context.fillStyle = "#15131a";
+    context.strokeStyle = "#79d5d0";
+    context.lineWidth = 2;
+    context.fillRect(panelX, panelY, panelWidth, panelHeight);
+    context.strokeRect(panelX, panelY, panelWidth, panelHeight);
+    context.textAlign = "center";
+    context.fillStyle = "#ffad43";
+    context.font = `${Math.max(22, width * 0.03)}px monospace`;
+    context.fillText("LEVEL 2 COMPLETE", width * 0.5, panelY + 58);
+    context.fillStyle = "#dcd5c6";
+    context.font = "13px monospace";
+    context.fillText("Both split-lane barges secured.", width * 0.5, panelY + 96);
+    context.fillStyle = "#79d5d0";
+    context.fillText("UPPER: SECURED   |   LOWER: SECURED", width * 0.5, panelY + 126);
+
+    const replayY = panelY + 176;
+    const restartY = panelY + 230;
+    [replayY, restartY].forEach((y) => {
+      context.fillStyle = "#24232a";
+      context.fillRect(panelX + 54, y, panelWidth - 108, 40);
+      context.strokeStyle = "#aaa5a0";
+      context.strokeRect(panelX + 54, y, panelWidth - 108, 40);
+    });
+    context.fillStyle = "#79d5d0";
+    context.fillText("REPLAY LEVEL 2", width * 0.5, replayY + 26);
+    context.fillStyle = "#dcd5c6";
+    context.fillText("RESTART LEVEL 1", width * 0.5, restartY + 26);
+    context.restore();
+  }
 }
 
 function runLoadingSequence() {
@@ -2238,7 +2299,11 @@ function render() {
   clearCanvas();
   drawLaboratory(gameState.elapsedTime);
   drawPlayer(gameState.elapsedTime);
-  drawLevelOneVictory();
+  if (barrierPhaseSystem.level === 2) {
+    drawLevelTwoVictory();
+  } else {
+    drawLevelOneVictory();
+  }
 }
 
 function gameLoop(timestamp) {
@@ -2280,9 +2345,9 @@ function initializeGame() {
 
 function configureLevelTwo() {
   barrierPhaseSystem.level = 2;
-  barrierPhaseSystem.warningSeconds = 2.5;
+  barrierPhaseSystem.warningSeconds = 2;
   laboratoryCurrent.levelPreset = "strong";
-  laboratoryCurrent.strength = laboratoryCurrent.presets.strong;
+  laboratoryCurrent.strength = 1;
   activeBarrierLayout = "reserve";
   setBarrierLevel(2);
   barge.normalizedX = 0.82;
@@ -2307,9 +2372,38 @@ canvas.addEventListener("click", (event) => {
   const x = (event.clientX - bounds.left) * scaleX;
   const y = (event.clientY - bounds.top) * scaleY;
   const panelWidth = Math.min(520, gameState.viewportWidth * 0.78);
-  const panelHeight = 280;
+  const panelHeight = barrierPhaseSystem.level === 2 ? 320 : 280;
   const panelX = gameState.viewportWidth * 0.5 - panelWidth * 0.5;
   const panelY = gameState.viewportHeight * 0.5 - panelHeight * 0.5;
+
+  if (barrierPhaseSystem.level === 2) {
+    if (
+      x >= panelX + 54 &&
+      x <= panelX + panelWidth - 54 &&
+      y >= panelY + 176 &&
+      y <= panelY + 216
+    ) {
+      configureLevelTwo();
+      levelTwoBarges.forEach((targetBarge) => {
+        targetBarge.normalizedX = targetBarge.startNormalizedX;
+        targetBarge.velocityX = 0;
+        targetBarge.progress = 0;
+        targetBarge.completed = false;
+      });
+      gameState.completed = false;
+    } else if (
+      x >= panelX + 54 &&
+      x <= panelX + panelWidth - 54 &&
+      y >= panelY + 230 &&
+      y <= panelY + 270
+    ) {
+      setBarrierLevel(1);
+      laboratoryCurrent.levelPreset = "calm";
+      gameState.completed = false;
+      initializePlayer();
+    }
+    return;
+  }
 
   if (
     x >= panelX + 44 &&
