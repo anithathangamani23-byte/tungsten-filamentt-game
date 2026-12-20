@@ -13,7 +13,10 @@ const gameState = {
   viewportHeight: 720,
   pixelRatio: 1,
   completed: false,
-  victoryAction: null
+  victoryAction: null,
+  menuOpen: true,
+  selectedLevel: 1,
+  instructionsOpen: false
 };
 
 const levelOneTutorial = {
@@ -790,9 +793,9 @@ function horizontalOverlap(rect, left, right) {
 
 function initializePlayer() {
   const groundY = gameState.viewportHeight * 0.81 - player.height;
-  player.x =
-    gameState.viewportWidth * levelOneConfig.playerSpawnNormalizedX -
-    player.width * 0.5;
+  const spawnNormalizedX =
+    barrierPhaseSystem.level === 2 ? 0.18 : levelOneConfig.playerSpawnNormalizedX;
+  player.x = gameState.viewportWidth * spawnNormalizedX - player.width * 0.5;
   player.y = Math.max(0, groundY);
   player.velocityX = 0;
   player.velocityY = 0;
@@ -2297,6 +2300,10 @@ function render() {
   }
 
   clearCanvas();
+  if (gameState.menuOpen) {
+    drawMainMenu(gameState.elapsedTime);
+    return;
+  }
   drawLaboratory(gameState.elapsedTime);
   drawPlayer(gameState.elapsedTime);
   if (barrierPhaseSystem.level === 2) {
@@ -2318,9 +2325,32 @@ function gameLoop(timestamp) {
   const deltaTime = Math.min((timestamp - gameState.lastFrameTime) / 1000, 0.1);
   gameState.lastFrameTime = timestamp;
 
-  update(deltaTime);
+  if (!gameState.menuOpen) {
+    update(deltaTime);
+  } else {
+    gameState.elapsedTime += deltaTime;
+  }
   render();
   window.requestAnimationFrame(gameLoop);
+}
+
+function startSelectedLevel(level) {
+  gameState.menuOpen = false;
+  gameState.instructionsOpen = false;
+  gameState.completed = false;
+  gameState.lost = false;
+  if (level === 2) {
+    configureLevelTwo();
+  } else {
+    laboratoryCurrent.levelPreset = "calm";
+    laboratoryCurrent.strength = laboratoryCurrent.presets.calm;
+    barge.weight = levelOneConfig.bargeWeight;
+    barrierPhaseSystem.warningSeconds = 4;
+    setBarrierLevel(1);
+  }
+  initializePlayer();
+  gameState.running = true;
+  gameState.lastFrameTime = 0;
 }
 
 function initializeGame() {
@@ -2329,6 +2359,7 @@ function initializeGame() {
   }
 
   resizeCanvas();
+  gameState.menuOpen = true;
   laboratoryCurrent.levelPreset = "calm";
   laboratoryCurrent.strength = laboratoryCurrent.presets.calm;
   barge.weight = levelOneConfig.bargeWeight;
@@ -2359,9 +2390,144 @@ function configureLevelTwo() {
   gameState.levelEnvironment = "complex";
 }
 
+function drawMainMenu(elapsedTime) {
+  const width = gameState.viewportWidth;
+  const height = gameState.viewportHeight;
+  const pulse = 0.5 + Math.sin(elapsedTime * 2) * 0.2;
+
+  context.save();
+  const background = context.createRadialGradient(
+    width * 0.5,
+    height * 0.42,
+    20,
+    width * 0.5,
+    height * 0.42,
+    width * 0.65
+  );
+  background.addColorStop(0, `rgba(255, 173, 67, ${0.12 + pulse * 0.04})`);
+  background.addColorStop(0.5, "#17151b");
+  background.addColorStop(1, "#09080d");
+  context.fillStyle = background;
+  context.fillRect(0, 0, width, height);
+
+  context.strokeStyle = "rgba(121, 213, 208, 0.12)";
+  context.lineWidth = 1;
+  for (let x = 0; x < width; x += 64) {
+    context.beginPath();
+    context.moveTo((x + elapsedTime * 8) % (width + 64), 0);
+    context.lineTo((x - elapsedTime * 4) % (width + 64), height);
+    context.stroke();
+  }
+
+  context.textAlign = "center";
+  context.fillStyle = "#dcd5c6";
+  context.font = `${Math.max(34, width * 0.055)}px Georgia`;
+  context.fillText("TUNGSTEN-GLOW", width * 0.5, height * 0.18);
+  context.fillStyle = "#ffad43";
+  context.font = `${Math.max(42, width * 0.068)}px Georgia`;
+  context.fillText("CAPSTAN", width * 0.5, height * 0.26);
+
+  const levelY = height * 0.39;
+  const cardWidth = Math.min(260, width * 0.23);
+  const gap = 24;
+  const leftX = width * 0.5 - cardWidth - gap * 0.5;
+  const rightX = width * 0.5 + gap * 0.5;
+
+  [
+    { level: 1, x: leftX, name: "LEVEL 1", difficulty: "GUIDED // MILD" },
+    { level: 2, x: rightX, name: "LEVEL 2", difficulty: "HARD // SPLIT-LANE" }
+  ].forEach((option) => {
+    const selected = gameState.selectedLevel === option.level;
+    context.fillStyle = selected ? "rgba(255, 173, 67, 0.16)" : "rgba(36, 35, 42, 0.94)";
+    context.fillRect(option.x, levelY, cardWidth, 92);
+    context.strokeStyle = selected ? "#ffad43" : "#77727a";
+    context.lineWidth = selected ? 3 : 1;
+    context.strokeRect(option.x, levelY, cardWidth, 92);
+    context.fillStyle = selected ? "#ffd38a" : "#dcd5c6";
+    context.font = "18px monospace";
+    context.fillText(option.name, option.x + cardWidth * 0.5, levelY + 35);
+    context.fillStyle = selected ? "#79d5d0" : "#aaa5a0";
+    context.font = "11px monospace";
+    context.fillText(option.difficulty, option.x + cardWidth * 0.5, levelY + 62);
+  });
+
+  const playY = height * 0.59;
+  context.fillStyle = "#79d5d0";
+  context.fillRect(width * 0.5 - 104, playY, 208, 48);
+  context.fillStyle = "#09080d";
+  context.font = "16px monospace";
+  context.fillText("PLAY LEVEL " + gameState.selectedLevel, width * 0.5, playY + 31);
+
+  const instructionsY = height * 0.69;
+  context.strokeStyle = "#aaa5a0";
+  context.strokeRect(width * 0.5 - 104, instructionsY, 208, 38);
+  context.fillStyle = "#dcd5c6";
+  context.font = "12px monospace";
+  context.fillText("INSTRUCTIONS", width * 0.5, instructionsY + 24);
+
+  if (gameState.instructionsOpen) {
+    context.fillStyle = "rgba(9, 8, 13, 0.96)";
+    context.fillRect(width * 0.5 - 260, height * 0.25, 520, height * 0.58);
+    context.strokeStyle = "#79d5d0";
+    context.strokeRect(width * 0.5 - 260, height * 0.25, 520, height * 0.58);
+    context.fillStyle = "#ffad43";
+    context.font = "18px monospace";
+    context.fillText("OPERATOR GUIDE", width * 0.5, height * 0.31);
+    context.fillStyle = "#dcd5c6";
+    context.font = "12px monospace";
+    const instructions = [
+      "A/D or Arrow Keys: Move",
+      "Space: Jump",
+      "Approach a capstan and press E to engage",
+      "Press E while engaged to ratchet the chain",
+      "Escape: release a capstan",
+      "Avoid active barriers and overheating anodes",
+      "Press I or Esc to close instructions"
+    ];
+    instructions.forEach((line, index) => {
+      context.fillText(line, width * 0.5, height * 0.38 + index * 44);
+    });
+  }
+  context.restore();
+}
+
 window.addEventListener("resize", resizeCanvas);
 
 canvas.addEventListener("click", (event) => {
+  if (gameState.menuOpen) {
+    const bounds = canvas.getBoundingClientRect();
+    const x = (event.clientX - bounds.left) * gameState.viewportWidth / bounds.width;
+    const y = (event.clientY - bounds.top) * gameState.viewportHeight / bounds.height;
+    const width = gameState.viewportWidth;
+    const height = gameState.viewportHeight;
+    const cardWidth = Math.min(260, width * 0.23);
+    const gap = 24;
+    const levelY = height * 0.39;
+    const leftX = width * 0.5 - cardWidth - gap * 0.5;
+    const rightX = width * 0.5 + gap * 0.5;
+
+    if (gameState.instructionsOpen) {
+      if (x < width * 0.5 - 260 || x > width * 0.5 + 260 ||
+          y < height * 0.25 || y > height * 0.83) {
+        gameState.instructionsOpen = false;
+      }
+      return;
+    }
+
+    if (x >= leftX && x <= leftX + cardWidth && y >= levelY && y <= levelY + 92) {
+      gameState.selectedLevel = 1;
+    } else if (x >= rightX && x <= rightX + cardWidth && y >= levelY && y <= levelY + 92) {
+      gameState.selectedLevel = 2;
+    } else if (x >= width * 0.5 - 104 && x <= width * 0.5 + 104 &&
+               y >= height * 0.59 && y <= height * 0.59 + 48) {
+      startSelectedLevel(gameState.selectedLevel);
+    } else if (x >= width * 0.5 - 104 && x <= width * 0.5 + 104 &&
+               y >= height * 0.69 && y <= height * 0.69 + 38) {
+      gameState.instructionsOpen = true;
+    }
+    return;
+  }
+
   if (!gameState.completed) {
     return;
   }
@@ -2432,6 +2598,31 @@ canvas.addEventListener("click", (event) => {
 
 window.addEventListener("keydown", (event) => {
   const key = event.code === "Space" ? "space" : event.key.toLowerCase();
+  if (gameState.menuOpen) {
+    if (key === "arrowleft" || key === "arrowright") {
+      event.preventDefault();
+      gameState.selectedLevel = gameState.selectedLevel === 1 ? 2 : 1;
+      return;
+    }
+    if (key === "enter" || key === "space") {
+      event.preventDefault();
+      if (gameState.instructionsOpen) {
+        gameState.instructionsOpen = false;
+      } else {
+        startSelectedLevel(gameState.selectedLevel);
+      }
+      return;
+    }
+    if (key === "i") {
+      event.preventDefault();
+      gameState.instructionsOpen = !gameState.instructionsOpen;
+      return;
+    }
+    if (key === "escape" && gameState.instructionsOpen) {
+      gameState.instructionsOpen = false;
+      return;
+    }
+  }
   if (key === "x" && !event.repeat) {
     const step = getTutorialStep();
     if (step) {
