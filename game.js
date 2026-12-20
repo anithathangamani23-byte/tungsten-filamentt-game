@@ -76,6 +76,36 @@ const tungstenCapstan = {
 let ratchetRequested = false;
 let capstanActivateRequested = false;
 
+const laboratoryCurrent = {
+  levelPreset: "medium",
+  presets: {
+    calm: 0.35,
+    medium: 0.65,
+    strong: 0.95
+  },
+  strength: 0.65,
+  direction: 1,
+  baseStrength: 0.65,
+  phase: 0
+};
+
+function updateLaboratoryCurrent(deltaTime) {
+  laboratoryCurrent.phase += deltaTime;
+  const preset = laboratoryCurrent.presets[laboratoryCurrent.levelPreset]
+    || laboratoryCurrent.presets.medium;
+  laboratoryCurrent.baseStrength = preset;
+  laboratoryCurrent.strength = Math.max(
+    0,
+    Math.min(
+      1,
+      preset *
+        (0.78 +
+          Math.sin(laboratoryCurrent.phase * 0.48) * 0.14 +
+          Math.sin(laboratoryCurrent.phase * 1.13) * 0.08)
+    )
+  );
+}
+
 const barge = {
   normalizedX: 0.82,
   normalizedY: 0.78,
@@ -107,6 +137,7 @@ function getBargeDestination() {
 }
 
 function updateBarge(deltaTime) {
+  updateLaboratoryCurrent(deltaTime);
   const capstan = getCapstanPosition();
   const bargePosition = getBargePosition();
   const chainVectorX = capstan.x - bargePosition.x;
@@ -117,12 +148,22 @@ function updateBarge(deltaTime) {
     validHaulDirection && tungstenCapstan.rotationSpeed > 0.01
       ? tungstenCapstan.rotationSpeed * 820
       : 0;
-  const resistance = barge.weight * (barge.rollingResistance + barge.currentResistance);
-  const netForce = Math.max(0, haulingForce - resistance);
+  const currentForce =
+    barge.weight *
+    laboratoryCurrent.direction *
+    laboratoryCurrent.strength *
+    (0.58 + barge.currentResistance);
+  const resistance =
+    barge.weight *
+    (barge.rollingResistance + barge.currentResistance) *
+    (0.55 + laboratoryCurrent.strength * 0.45);
+  const netForce = haulingForce - resistance - currentForce;
   const acceleration = netForce / Math.max(1, barge.weight);
 
-  if (haulingForce > 0 && chainDirection < 0 && chainDistance > 40) {
+  if (netForce > 0 && haulingForce > 0 && chainDirection < 0 && chainDistance > 40) {
     barge.velocityX += chainDirection * acceleration * deltaTime;
+  } else if (currentForce > 0) {
+    barge.velocityX += laboratoryCurrent.direction * currentForce / barge.weight * deltaTime;
   } else {
     barge.velocityX *= Math.pow(0.025, deltaTime);
   }
@@ -691,6 +732,39 @@ function drawPlatforms(width, height) {
   context.restore();
 }
 
+function drawLaboratoryCurrent(elapsedTime) {
+  const width = gameState.viewportWidth;
+  const height = gameState.viewportHeight;
+  const flowDirection = laboratoryCurrent.direction;
+  const flowOffset = (elapsedTime * (25 + laboratoryCurrent.strength * 55) * flowDirection) % 90;
+
+  context.save();
+  context.globalCompositeOperation = "screen";
+  context.lineWidth = 1.5;
+  context.strokeStyle = `rgba(121, 213, 208, ${0.08 + laboratoryCurrent.strength * 0.16})`;
+  for (let row = 0; row < 5; row += 1) {
+    const y = height * (0.24 + row * 0.11);
+    for (let x = -100 + flowOffset; x < width + 100; x += 90) {
+      context.beginPath();
+      context.moveTo(x, y);
+      context.quadraticCurveTo(x + 24 * flowDirection, y - 7, x + 48 * flowDirection, y);
+      context.stroke();
+    }
+  }
+
+  const glow = context.createLinearGradient(0, 0, width, 0);
+  if (flowDirection > 0) {
+    glow.addColorStop(0, "rgba(121, 213, 208, 0)");
+    glow.addColorStop(1, `rgba(121, 213, 208, ${0.035 * laboratoryCurrent.strength})`);
+  } else {
+    glow.addColorStop(0, `rgba(121, 213, 208, ${0.035 * laboratoryCurrent.strength})`);
+    glow.addColorStop(1, "rgba(121, 213, 208, 0)");
+  }
+  context.fillStyle = glow;
+  context.fillRect(0, height * 0.18, width, height * 0.58);
+  context.restore();
+}
+
 function drawDestination() {
   const destination = getBargeDestination();
   context.save();
@@ -941,15 +1015,25 @@ function drawCapstanHUD() {
   }
 
   context.fillStyle = "rgba(9, 8, 13, 0.82)";
-  context.fillRect(width - 214, 18, 196, 48);
+  context.fillRect(width - 214, 18, 196, 86);
   context.strokeStyle = "#77727a";
-  context.strokeRect(width - 214, 18, 196, 48);
+  context.strokeRect(width - 214, 18, 196, 86);
   context.textAlign = "left";
   context.fillStyle = "#aaa5a0";
   context.font = `${Math.max(10, width * 0.009)}px monospace`;
   context.fillText("BARGE HAULING", width - 198, 38);
   context.fillStyle = "#79d5d0";
   context.fillText(`${Math.round(barge.progress * 100)}% COMPLETE`, width - 198, 57);
+  context.fillStyle = "#aaa5a0";
+  context.fillText("CURRENT", width - 198, 76);
+  context.fillStyle =
+    laboratoryCurrent.strength > 0.75 ? "#ff7548" :
+    laboratoryCurrent.strength > 0.5 ? "#ffad43" : "#79d5d0";
+  context.fillText(
+    `${laboratoryCurrent.levelPreset.toUpperCase()} ${Math.round(laboratoryCurrent.strength * 100)}%`,
+    width - 198,
+    95
+  );
 
   context.restore();
 }
@@ -964,6 +1048,7 @@ function drawLaboratory(elapsedTime) {
   drawIndustrialBackground(width, height);
   drawMechanicalPipes(width, height);
   drawGrid(width, height);
+  drawLaboratoryCurrent(gameState.elapsedTime);
   drawAtmosphericLighting(width, height, elapsedTime);
   drawTungstenMachinery(width, height, elapsedTime);
   drawPlatforms(width, height);
