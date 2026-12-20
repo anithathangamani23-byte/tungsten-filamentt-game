@@ -51,6 +51,55 @@ const laboratoryPlatforms = [
   createPlatform(0.68, 0.79, 0.24, 0.025)
 ];
 
+const barrierPalette = {
+  red: { core: "#ff4d55", glow: "#ff2438", label: "THERMAL" },
+  amber: { core: "#ffad43", glow: "#ff861a", label: "PHASE" },
+  cyan: { core: "#79d5d0", glow: "#35bfc8", label: "ION" }
+};
+
+function createBarrier(type, normalizedX, normalizedY, normalizedWidth, normalizedHeight) {
+  if (!barrierPalette[type]) {
+    throw new Error(`Unknown barrier type: ${type}`);
+  }
+  return {
+    type,
+    x: normalizedX,
+    y: normalizedY,
+    width: normalizedWidth,
+    height: normalizedHeight,
+    active: true
+  };
+}
+
+const barrierLayouts = {
+  annex: [
+    createBarrier("red", 0.22, 0.43, 0.018, 0.38),
+    createBarrier("amber", 0.45, 0.49, 0.018, 0.32),
+    createBarrier("cyan", 0.67, 0.30, 0.016, 0.51)
+  ],
+  reserve: [
+    createBarrier("cyan", 0.16, 0.38, 0.018, 0.43),
+    createBarrier("red", 0.52, 0.27, 0.016, 0.54),
+    createBarrier("amber", 0.76, 0.49, 0.018, 0.32)
+  ]
+};
+
+let activeBarrierLayout = "annex";
+
+function getBarrierRect(barrier) {
+  return {
+    ...barrier,
+    x: gameState.viewportWidth * barrier.x,
+    y: gameState.viewportHeight * barrier.y,
+    width: Math.max(8, gameState.viewportWidth * barrier.width),
+    height: Math.max(8, gameState.viewportHeight * barrier.height)
+  };
+}
+
+function getActiveBarriers() {
+  return barrierLayouts[activeBarrierLayout] || barrierLayouts.annex;
+}
+
 const tungstenCapstan = {
   normalizedX: 0.5,
   normalizedY: 0.765,
@@ -732,6 +781,43 @@ function drawPlatforms(width, height) {
   context.restore();
 }
 
+function drawEnergyBarriers(elapsedTime) {
+  getActiveBarriers().forEach((barrier, barrierIndex) => {
+    if (!barrier.active) {
+      return;
+    }
+
+    const rect = getBarrierRect(barrier);
+    const palette = barrierPalette[barrier.type];
+    const pulse = 0.72 + Math.sin(elapsedTime * 3.2 + barrierIndex * 1.7) * 0.18;
+    context.save();
+    context.shadowColor = palette.glow;
+    context.shadowBlur = 16 * pulse;
+    context.fillStyle = palette.core;
+    context.globalAlpha = 0.48 + pulse * 0.18;
+    context.fillRect(rect.x, rect.y, rect.width, rect.height);
+
+    context.globalAlpha = 0.95;
+    context.strokeStyle = palette.core;
+    context.lineWidth = 2;
+    context.strokeRect(rect.x, rect.y, rect.width, rect.height);
+
+    context.shadowBlur = 8;
+    context.fillStyle = "#fff7dd";
+    const energySpacing = 14;
+    context.globalAlpha = 0.62;
+    for (let offset = -rect.height; offset < rect.height * 2; offset += energySpacing) {
+      const energyOffset = (elapsedTime * 18 + barrierIndex * 8) % energySpacing;
+      const y = rect.y + rect.height - ((offset + energyOffset + rect.height) % (rect.height + energySpacing));
+      if (y >= rect.y && y <= rect.y + rect.height) {
+        context.fillRect(rect.x - 2, y, rect.width + 4, 2);
+      }
+    }
+
+    context.restore();
+  });
+}
+
 function drawLaboratoryCurrent(elapsedTime) {
   const width = gameState.viewportWidth;
   const height = gameState.viewportHeight;
@@ -1052,6 +1138,7 @@ function drawLaboratory(elapsedTime) {
   drawAtmosphericLighting(width, height, elapsedTime);
   drawTungstenMachinery(width, height, elapsedTime);
   drawPlatforms(width, height);
+  drawEnergyBarriers(elapsedTime);
   drawDestination();
   drawBarge();
   drawTungstenCapstan(elapsedTime);
@@ -1157,6 +1244,30 @@ function update(deltaTime) {
     }
   }
 
+  getActiveBarriers().forEach((barrier) => {
+    if (!barrier.active) {
+      return;
+    }
+    const rect = getBarrierRect(barrier);
+    const playerBottom = player.y + player.height;
+    const verticallyInside = playerBottom > rect.y + 2 && player.y < rect.y + rect.height;
+    if (!verticallyInside) {
+      return;
+    }
+
+    const previousLeft = player.x - player.velocityX * deltaTime;
+    const previousRight = previousLeft + player.width;
+    const playerLeft = player.x;
+    const playerRight = player.x + player.width;
+    if (previousRight <= rect.x && playerRight > rect.x) {
+      player.x = rect.x - player.width;
+      player.velocityX = 0;
+    } else if (previousLeft >= rect.x + rect.width && playerLeft < rect.x + rect.width) {
+      player.x = rect.x + rect.width;
+      player.velocityX = 0;
+    }
+  });
+
   const previousBottom = player.y + player.height;
   const previousTop = player.y;
   player.velocityY += player.gravity * deltaTime;
@@ -1165,7 +1276,7 @@ function update(deltaTime) {
   let landingSurface = null;
   if (player.velocityY >= 0) {
     const currentBottom = player.y + player.height;
-    getCollisionPlatforms().forEach((surface) => {
+    [...getCollisionPlatforms(), ...getActiveBarriers().filter((barrier) => barrier.active).map(getBarrierRect)].forEach((surface) => {
       const playerLeft = player.x;
       const playerRight = player.x + player.width;
       const overlapsHorizontally = horizontalOverlap(surface, playerLeft, playerRight);
@@ -1187,7 +1298,7 @@ function update(deltaTime) {
     const currentTop = player.y;
     let undersideSurface = null;
     if (player.velocityY < 0) {
-      getCollisionPlatforms().forEach((surface) => {
+      [...getCollisionPlatforms(), ...getActiveBarriers().filter((barrier) => barrier.active).map(getBarrierRect)].forEach((surface) => {
         if (surface.type === "ground") {
           return;
         }
