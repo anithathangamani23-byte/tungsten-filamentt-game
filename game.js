@@ -57,10 +57,22 @@ const tungstenCapstan = {
   width: 150,
   height: 120,
   rotation: 0,
-  rotationSpeed: 0.72,
+  rotationSpeed: 0,
+  targetRotationSpeed: 0,
+  ratchetStep: 0.34,
+  ratchetCooldown: 0,
   interactionRange: 118,
-  inRange: false
+  inRange: false,
+  chainLength: 520,
+  chainTension: 0.5,
+  minChainLength: 100,
+  maxChainLength: 620,
+  anchorNormalizedX: 0.96,
+  anchorNormalizedY: 0.72,
+  ratchetFlash: 0
 };
+
+let ratchetRequested = false;
 
 function getCapstanPosition() {
   return {
@@ -70,13 +82,67 @@ function getCapstanPosition() {
 }
 
 function updateCapstan(deltaTime) {
-  tungstenCapstan.rotation += tungstenCapstan.rotationSpeed * deltaTime;
   const position = getCapstanPosition();
   const playerCenterX = player.x + player.width * 0.5;
   const playerCenterY = player.y + player.height * 0.5;
   tungstenCapstan.inRange =
     Math.hypot(playerCenterX - position.x, playerCenterY - position.y) <=
     tungstenCapstan.interactionRange;
+
+  if (ratchetRequested && tungstenCapstan.inRange && tungstenCapstan.ratchetCooldown <= 0) {
+    const canPull = tungstenCapstan.chainLength > tungstenCapstan.minChainLength;
+    if (canPull) {
+      tungstenCapstan.targetRotationSpeed = tungstenCapstan.ratchetStep;
+      tungstenCapstan.chainLength = Math.max(
+        tungstenCapstan.minChainLength,
+        tungstenCapstan.chainLength - 18
+      );
+      tungstenCapstan.chainTension = Math.min(
+        1,
+        tungstenCapstan.chainTension + 0.12
+      );
+      tungstenCapstan.ratchetFlash = 1;
+      tungstenCapstan.ratchetCooldown = 0.16;
+    }
+  }
+  ratchetRequested = false;
+
+  tungstenCapstan.ratchetCooldown = Math.max(0, tungstenCapstan.ratchetCooldown - deltaTime);
+  tungstenCapstan.ratchetFlash = Math.max(0, tungstenCapstan.ratchetFlash - deltaTime * 3.8);
+  tungstenCapstan.targetRotationSpeed *= Math.pow(0.18, deltaTime);
+  tungstenCapstan.rotationSpeed +=
+    (tungstenCapstan.targetRotationSpeed - tungstenCapstan.rotationSpeed) *
+    Math.min(1, deltaTime * 12);
+  tungstenCapstan.rotation += tungstenCapstan.rotationSpeed * deltaTime;
+
+  const anchorDistance = getAnchorChainDistance();
+  const preferredLength = Math.max(
+    tungstenCapstan.minChainLength,
+    Math.min(tungstenCapstan.chainLength, tungstenCapstan.maxChainLength)
+  );
+  tungstenCapstan.chainTension = Math.max(
+    0,
+    Math.min(1, preferredLength / tungstenCapstan.maxChainLength)
+  );
+  if (preferredLength < anchorDistance) {
+    tungstenCapstan.chainLength = Math.min(
+      tungstenCapstan.chainLength,
+      tungstenCapstan.maxChainLength
+    );
+  }
+}
+
+function getAnchorPosition() {
+  return {
+    x: gameState.viewportWidth * tungstenCapstan.anchorNormalizedX,
+    y: gameState.viewportHeight * tungstenCapstan.anchorNormalizedY
+  };
+}
+
+function getAnchorChainDistance() {
+  const capstan = getCapstanPosition();
+  const anchor = getAnchorPosition();
+  return Math.hypot(anchor.x - capstan.x, anchor.y - capstan.y);
 }
 
 function getPlatformRect(platform) {
@@ -622,6 +688,63 @@ function drawTungstenCapstan(elapsedTime) {
   context.restore();
 }
 
+function drawAnchorChain() {
+  const capstan = getCapstanPosition();
+  const anchor = getAnchorPosition();
+  const dx = anchor.x - capstan.x;
+  const dy = anchor.y - capstan.y;
+  const totalDistance = Math.max(1, Math.hypot(dx, dy));
+  const lengthScale = Math.max(
+    0.18,
+    Math.min(1, tungstenCapstan.chainLength / tungstenCapstan.maxChainLength)
+  );
+  const renderedDistance = Math.min(totalDistance, totalDistance * lengthScale);
+  const ux = dx / totalDistance;
+  const uy = dy / totalDistance;
+  const endX = capstan.x + ux * renderedDistance;
+  const endY = capstan.y + uy * renderedDistance;
+
+  context.save();
+  context.lineWidth = 2.5;
+  context.strokeStyle = "#77727a";
+  context.shadowColor = "#ffad43";
+  context.shadowBlur = 5 + tungstenCapstan.ratchetFlash * 12;
+
+  const linkCount = Math.max(8, Math.floor(renderedDistance / 15));
+  for (let i = 0; i < linkCount; i += 1) {
+    const t = i / linkCount;
+    const nextT = (i + 0.5) / linkCount;
+    const x = capstan.x + dx * t * (renderedDistance / totalDistance);
+    const y = capstan.y + dy * t * (renderedDistance / totalDistance);
+    const sag = Math.sin(Math.PI * nextT) * (18 * (1 - tungstenCapstan.chainTension));
+    context.save();
+    context.translate(x, y + sag);
+    context.rotate(Math.atan2(dy, dx) + (i % 2 === 0 ? Math.PI * 0.5 : 0));
+    context.beginPath();
+    context.ellipse(0, 0, 7, 3.5, 0, 0, Math.PI * 2);
+    context.stroke();
+    context.restore();
+  }
+
+  context.shadowBlur = 0;
+  context.fillStyle = "#302e35";
+  context.strokeStyle = "#aaa5a0";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.arc(anchor.x, anchor.y, 13, 0, Math.PI * 2);
+  context.fill();
+  context.stroke();
+  context.beginPath();
+  context.moveTo(anchor.x - 7, anchor.y - 5);
+  context.lineTo(anchor.x + 7, anchor.y - 5);
+  context.lineTo(anchor.x + 13, anchor.y + 17);
+  context.lineTo(anchor.x - 13, anchor.y + 17);
+  context.closePath();
+  context.stroke();
+
+  context.restore();
+}
+
 function drawLaboratory(elapsedTime) {
   if (!context) {
     return;
@@ -636,6 +759,7 @@ function drawLaboratory(elapsedTime) {
   drawTungstenMachinery(width, height, elapsedTime);
   drawPlatforms(width, height);
   drawTungstenCapstan(elapsedTime);
+  drawAnchorChain();
 
   context.save();
   context.fillStyle = "rgba(255, 173, 67, 0.22)";
@@ -844,6 +968,9 @@ window.addEventListener("keydown", (event) => {
       jumpRequested = true;
     }
     pressedKeys.add(key);
+  }
+  if (["e", "enter"].includes(key) && !event.repeat) {
+    ratchetRequested = true;
   }
 });
 
