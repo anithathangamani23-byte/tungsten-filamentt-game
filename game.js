@@ -76,6 +76,63 @@ const tungstenCapstan = {
 let ratchetRequested = false;
 let capstanActivateRequested = false;
 
+const barge = {
+  normalizedX: 0.82,
+  normalizedY: 0.78,
+  width: 230,
+  height: 78,
+  weight: 185,
+  velocityX: 0,
+  velocityY: 0,
+  currentResistance: 0,
+  destinationNormalizedX: 0.24,
+  destinationNormalizedY: 0.78
+};
+
+function getBargePosition() {
+  return {
+    x: gameState.viewportWidth * barge.normalizedX,
+    y: gameState.viewportHeight * barge.normalizedY
+  };
+}
+
+function getBargeDestination() {
+  return {
+    x: gameState.viewportWidth * barge.destinationNormalizedX,
+    y: gameState.viewportHeight * barge.destinationNormalizedY
+  };
+}
+
+function updateBarge(deltaTime) {
+  const previousLength = tungstenCapstan.chainLength;
+  const capstan = getCapstanPosition();
+  const bargePosition = getBargePosition();
+  const chainDirection = Math.sign(capstan.x - bargePosition.x);
+  const haulingForce = tungstenCapstan.rotationSpeed * 520;
+  const acceleration = haulingForce / Math.max(1, barge.weight);
+  barge.velocityX += chainDirection * acceleration * deltaTime;
+
+  const damping = Math.pow(0.08, deltaTime);
+  barge.velocityX *= damping;
+  barge.normalizedX += (barge.velocityX * deltaTime) / Math.max(1, gameState.viewportWidth);
+
+  const destination = getBargeDestination();
+  const destinationPadding = barge.width * 0.5;
+  const minNormalizedX = destination.x / gameState.viewportWidth - destinationPadding / gameState.viewportWidth;
+  const maxNormalizedX = 0.94;
+  barge.normalizedX = Math.max(minNormalizedX, Math.min(maxNormalizedX, barge.normalizedX));
+  if (barge.normalizedX <= minNormalizedX || barge.normalizedX >= maxNormalizedX) {
+    barge.velocityX = 0;
+  }
+
+  if (tungstenCapstan.rotationSpeed > 0.01) {
+    tungstenCapstan.chainLength = Math.max(
+      tungstenCapstan.minChainLength,
+      previousLength - Math.abs(barge.velocityX) * deltaTime * 0.018
+    );
+  }
+}
+
 function getCapstanPosition() {
   return {
     x: gameState.viewportWidth * tungstenCapstan.normalizedX,
@@ -155,9 +212,10 @@ function updateCapstan(deltaTime) {
 }
 
 function getAnchorPosition() {
+  const bargePosition = getBargePosition();
   return {
-    x: gameState.viewportWidth * tungstenCapstan.anchorNormalizedX,
-    y: gameState.viewportHeight * tungstenCapstan.anchorNormalizedY
+    x: bargePosition.x - barge.width * 0.48,
+    y: bargePosition.y - barge.height * 0.05
   };
 }
 
@@ -620,6 +678,69 @@ function drawPlatforms(width, height) {
   context.restore();
 }
 
+function drawDestination() {
+  const destination = getBargeDestination();
+  context.save();
+  context.strokeStyle = "rgba(121, 213, 208, 0.46)";
+  context.fillStyle = "rgba(121, 213, 208, 0.05)";
+  context.lineWidth = 2;
+  context.setLineDash([8, 7]);
+  context.beginPath();
+  context.arc(destination.x, destination.y - 18, 34, 0, Math.PI * 2);
+  context.fill();
+  context.stroke();
+  context.setLineDash([]);
+  context.fillStyle = "rgba(121, 213, 208, 0.7)";
+  context.font = "12px monospace";
+  context.textAlign = "center";
+  context.fillText("BARGE DESTINATION", destination.x, destination.y - 62);
+  context.restore();
+}
+
+function drawBarge() {
+  const position = getBargePosition();
+  context.save();
+  context.translate(position.x, position.y);
+
+  context.fillStyle = "#09090d";
+  context.beginPath();
+  context.moveTo(-barge.width * 0.55, -barge.height * 0.18);
+  context.lineTo(barge.width * 0.55, -barge.height * 0.18);
+  context.lineTo(barge.width * 0.45, barge.height * 0.38);
+  context.lineTo(-barge.width * 0.45, barge.height * 0.38);
+  context.closePath();
+  context.fill();
+
+  const hull = context.createLinearGradient(0, -barge.height * 0.18, 0, barge.height * 0.38);
+  hull.addColorStop(0, "#aaa59e");
+  hull.addColorStop(0.22, "#5a5860");
+  hull.addColorStop(1, "#25232a");
+  context.fillStyle = hull;
+  context.strokeStyle = "#77727a";
+  context.lineWidth = 4;
+  context.beginPath();
+  context.moveTo(-barge.width * 0.55, -barge.height * 0.18);
+  context.lineTo(barge.width * 0.55, -barge.height * 0.18);
+  context.lineTo(barge.width * 0.45, barge.height * 0.38);
+  context.lineTo(-barge.width * 0.45, barge.height * 0.38);
+  context.closePath();
+  context.fill();
+  context.stroke();
+
+  context.fillStyle = "#302e35";
+  context.fillRect(-barge.width * 0.29, -barge.height * 0.62, barge.width * 0.58, barge.height * 0.44);
+  context.strokeStyle = "#aaa5a0";
+  context.strokeRect(-barge.width * 0.29, -barge.height * 0.62, barge.width * 0.58, barge.height * 0.44);
+
+  context.fillStyle = "#ffad43";
+  context.shadowColor = "#ffad43";
+  context.shadowBlur = 10;
+  for (let i = -2; i <= 2; i += 1) {
+    context.fillRect(i * 22 - 3, -barge.height * 0.46, 6, 5);
+  }
+  context.restore();
+}
+
 function drawTungstenCapstan(elapsedTime) {
   const position = getCapstanPosition();
   const scale = Math.max(0.68, Math.min(gameState.viewportWidth / 1280, gameState.viewportHeight / 720));
@@ -818,6 +939,8 @@ function drawLaboratory(elapsedTime) {
   drawAtmosphericLighting(width, height, elapsedTime);
   drawTungstenMachinery(width, height, elapsedTime);
   drawPlatforms(width, height);
+  drawDestination();
+  drawBarge();
   drawTungstenCapstan(elapsedTime);
   drawAnchorChain();
   drawCapstanHUD();
@@ -860,6 +983,7 @@ function runLoadingSequence() {
 function update(deltaTime) {
   gameState.elapsedTime += deltaTime;
   updateCapstan(deltaTime);
+  updateBarge(deltaTime);
 
   const movingLeft = pressedKeys.has("arrowleft") || pressedKeys.has("a");
   const movingRight = pressedKeys.has("arrowright") || pressedKeys.has("d");
