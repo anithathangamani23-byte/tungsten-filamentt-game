@@ -70,6 +70,28 @@ const laboratoryPlatforms = [
   createPlatform(0.68, 0.79, 0.24, 0.025)
 ];
 
+const levelTwoPlatforms = [
+  createPlatform(0.06, 0.76, 0.28, 0.025),
+  createPlatform(0.36, 0.58, 0.28, 0.025),
+  createPlatform(0.66, 0.76, 0.28, 0.025),
+  createPlatform(0.42, 0.36, 0.16, 0.022),
+  createPlatform(0.18, 0.48, 0.14, 0.022)
+];
+
+const levelTwoIndustrialObstacles = [
+  { x: 0.12, y: 0.64, width: 0.055, height: 0.12 },
+  { x: 0.58, y: 0.70, width: 0.060, height: 0.14 },
+  { x: 0.83, y: 0.54, width: 0.050, height: 0.22 }
+];
+
+function getActivePlatforms() {
+  return barrierPhaseSystem.level === 2 ? levelTwoPlatforms : laboratoryPlatforms;
+}
+
+function getActivePlatformRects() {
+  return getActivePlatforms().map(getPlatformRect);
+}
+
 const barrierPalette = {
   red: { core: "#ff4d55", glow: "#ff2438", label: "THERMAL" },
   amber: { core: "#ffad43", glow: "#ff861a", label: "PHASE" },
@@ -97,9 +119,9 @@ const barrierLayouts = {
     createBarrier("cyan", 0.67, 0.30, 0.016, 0.51)
   ],
   reserve: [
-    createBarrier("cyan", 0.16, 0.38, 0.018, 0.43),
-    createBarrier("red", 0.52, 0.27, 0.016, 0.54),
-    createBarrier("amber", 0.76, 0.49, 0.018, 0.32)
+    createBarrier("cyan", 0.15, 0.30, 0.018, 0.47),
+    createBarrier("red", 0.50, 0.25, 0.016, 0.58),
+    createBarrier("amber", 0.78, 0.42, 0.018, 0.37)
   ]
 };
 
@@ -140,8 +162,10 @@ const glassAnodeLayouts = {
     createGlassAnode(0.75, 0.54, 0.050, 0.20)
   ],
   reserve: [
-    createGlassAnode(0.28, 0.43, 0.055, 0.25),
-    createGlassAnode(0.61, 0.50, 0.050, 0.22)
+    createGlassAnode(0.10, 0.50, 0.055, 0.25),
+    createGlassAnode(0.35, 0.32, 0.050, 0.20),
+    createGlassAnode(0.68, 0.45, 0.055, 0.25),
+    createGlassAnode(0.88, 0.58, 0.050, 0.18)
   ]
 };
 
@@ -585,7 +609,7 @@ function getPlatformRect(platform) {
 }
 
 function getCollisionPlatforms() {
-  const platforms = laboratoryPlatforms.map(getPlatformRect);
+  const platforms = getActivePlatforms().map(getPlatformRect);
   platforms.push({
     x: 0,
     y: gameState.viewportHeight * 0.81,
@@ -1031,7 +1055,7 @@ function drawTungstenMachinery(width, height, elapsedTime) {
 function drawPlatforms(width, height) {
   context.save();
 
-  laboratoryPlatforms.forEach((platform) => {
+  getActivePlatforms().forEach((platform) => {
     const rect = getPlatformRect(platform);
     const x = rect.x;
     const y = rect.y;
@@ -1058,6 +1082,40 @@ function drawPlatforms(width, height) {
       context.lineTo(supportX - platformWidth * 0.06, y + platformHeight * 3.2);
       context.stroke();
     }
+  });
+  context.restore();
+}
+
+function drawLevelTwoEnvironment(width, height, elapsedTime) {
+  if (barrierPhaseSystem.level !== 2) {
+    return;
+  }
+
+  context.save();
+  context.fillStyle = "rgba(4, 18, 24, 0.18)";
+  context.fillRect(width * 0.5 - 2, height * 0.11, 4, height * 0.70);
+  context.strokeStyle = "rgba(121, 213, 208, 0.24)";
+  context.setLineDash([10, 12]);
+  context.beginPath();
+  context.moveTo(width * 0.5, height * 0.11);
+  context.lineTo(width * 0.5, height * 0.81);
+  context.stroke();
+  context.setLineDash([]);
+
+  levelTwoIndustrialObstacles.forEach((obstacle, index) => {
+    const x = width * obstacle.x;
+    const y = height * obstacle.y;
+    const obstacleWidth = width * obstacle.width;
+    const obstacleHeight = height * obstacle.height;
+    context.fillStyle = "#29272e";
+    context.strokeStyle = "#77727a";
+    context.lineWidth = 3;
+    context.fillRect(x, y, obstacleWidth, obstacleHeight);
+    context.strokeRect(x, y, obstacleWidth, obstacleHeight);
+    context.fillStyle = index % 2 ? "#ffad43" : "#79d5d0";
+    context.shadowColor = context.fillStyle;
+    context.shadowBlur = 8 + Math.sin(elapsedTime * 3 + index) * 3;
+    context.fillRect(x + obstacleWidth * 0.25, y + obstacleHeight * 0.18, obstacleWidth * 0.5, 4);
   });
   context.restore();
 }
@@ -1626,6 +1684,7 @@ function drawLaboratory(elapsedTime) {
   drawLaboratoryCurrent(gameState.elapsedTime);
   drawAtmosphericLighting(width, height, elapsedTime);
   drawTungstenMachinery(width, height, elapsedTime);
+  drawLevelTwoEnvironment(width, height, elapsedTime);
   drawPlatforms(width, height);
   drawGlassAnodes(elapsedTime);
   drawEnergyBarriers(elapsedTime);
@@ -1995,6 +2054,22 @@ function initializeGame() {
   window.requestAnimationFrame(gameLoop);
 }
 
+function configureLevelTwo() {
+  barrierPhaseSystem.level = 2;
+  barrierPhaseSystem.warningSeconds = 2.5;
+  laboratoryCurrent.levelPreset = "strong";
+  laboratoryCurrent.strength = laboratoryCurrent.presets.strong;
+  activeBarrierLayout = "reserve";
+  setBarrierLevel(2);
+  barge.normalizedX = 0.82;
+  barge.destinationNormalizedX = 0.18;
+  barge.weight = 225;
+  player.x = gameState.viewportWidth * 0.18 - player.width * 0.5;
+  player.y = gameState.viewportHeight * 0.76 - player.height;
+  gameState.levelName = "Hard Split-Lane";
+  gameState.levelEnvironment = "complex";
+}
+
 window.addEventListener("resize", resizeCanvas);
 
 canvas.addEventListener("click", (event) => {
@@ -2018,8 +2093,7 @@ canvas.addEventListener("click", (event) => {
     y >= panelY + 150 &&
     y <= panelY + 192
   ) {
-    setBarrierLevel(2);
-    laboratoryCurrent.levelPreset = "medium";
+    configureLevelTwo();
     gameState.completed = false;
   } else if (
     x >= panelX + 44 &&
