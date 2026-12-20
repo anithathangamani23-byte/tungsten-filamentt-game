@@ -35,11 +35,47 @@ const player = {
 const pressedKeys = new Set();
 let jumpRequested = false;
 
+function createPlatform(normalizedX, normalizedY, normalizedWidth, normalizedHeight, type = "elevated") {
+  return {
+    x: normalizedX,
+    y: normalizedY,
+    width: normalizedWidth,
+    height: normalizedHeight,
+    type
+  };
+}
+
 const laboratoryPlatforms = [
-  { x: 0.08, y: 0.79, w: 0.24, h: 0.025 },
-  { x: 0.38, y: 0.64, w: 0.24, h: 0.025 },
-  { x: 0.68, y: 0.79, w: 0.24, h: 0.025 }
+  createPlatform(0.08, 0.79, 0.24, 0.025),
+  createPlatform(0.38, 0.64, 0.24, 0.025),
+  createPlatform(0.68, 0.79, 0.24, 0.025)
 ];
+
+function getPlatformRect(platform) {
+  return {
+    x: gameState.viewportWidth * platform.x,
+    y: gameState.viewportHeight * platform.y,
+    width: gameState.viewportWidth * platform.width,
+    height: Math.max(12, gameState.viewportHeight * platform.height),
+    type: platform.type
+  };
+}
+
+function getCollisionPlatforms() {
+  const platforms = laboratoryPlatforms.map(getPlatformRect);
+  platforms.push({
+    x: 0,
+    y: gameState.viewportHeight * 0.81,
+    width: gameState.viewportWidth,
+    height: gameState.viewportHeight * 0.19,
+    type: "ground"
+  });
+  return platforms;
+}
+
+function horizontalOverlap(rect, left, right) {
+  return right > rect.x && left < rect.x + rect.width;
+}
 
 function initializePlayer() {
   const groundY = gameState.viewportHeight * 0.81 - player.height;
@@ -438,10 +474,11 @@ function drawPlatforms(width, height) {
   context.save();
 
   laboratoryPlatforms.forEach((platform) => {
-    const x = width * platform.x;
-    const y = height * platform.y;
-    const platformWidth = width * platform.w;
-    const platformHeight = Math.max(12, height * platform.h);
+    const rect = getPlatformRect(platform);
+    const x = rect.x;
+    const y = rect.y;
+    const platformWidth = rect.width;
+    const platformHeight = rect.height;
     const metal = context.createLinearGradient(0, y, 0, y + platformHeight);
     metal.addColorStop(0, "#aaa59e");
     metal.addColorStop(0.18, "#55535a");
@@ -549,26 +586,43 @@ function update(deltaTime) {
   jumpRequested = false;
 
   player.x += player.velocityX * deltaTime;
+  for (const platform of getCollisionPlatforms()) {
+    if (platform.type !== "elevated") {
+      continue;
+    }
+
+    const playerBottom = player.y + player.height;
+    const playerTop = player.y;
+    const verticallyInside = playerBottom > platform.y + 4 && playerTop < platform.y + platform.height;
+    if (!verticallyInside) {
+      continue;
+    }
+
+    const previousLeft = player.x - player.velocityX * deltaTime;
+    const previousRight = previousLeft + player.width;
+    const playerLeft = player.x;
+    const playerRight = player.x + player.width;
+    if (previousRight <= platform.x && playerRight > platform.x) {
+      player.x = platform.x - player.width;
+      player.velocityX = 0;
+    } else if (previousLeft >= platform.x + platform.width && playerLeft < platform.x + platform.width) {
+      player.x = platform.x + platform.width;
+      player.velocityX = 0;
+    }
+  }
+
   const previousBottom = player.y + player.height;
+  const previousTop = player.y;
   player.velocityY += player.gravity * deltaTime;
   player.y += player.velocityY * deltaTime;
-
-  const surfaces = [{ x: 0, y: gameState.viewportHeight * 0.81, width: gameState.viewportWidth }];
-  laboratoryPlatforms.forEach((platform) => {
-    surfaces.push({
-      x: gameState.viewportWidth * platform.x,
-      y: gameState.viewportHeight * platform.y,
-      width: gameState.viewportWidth * platform.w
-    });
-  });
 
   let landingSurface = null;
   if (player.velocityY >= 0) {
     const currentBottom = player.y + player.height;
-    surfaces.forEach((surface) => {
+    getCollisionPlatforms().forEach((surface) => {
       const playerLeft = player.x;
       const playerRight = player.x + player.width;
-      const overlapsHorizontally = playerRight > surface.x && playerLeft < surface.x + surface.width;
+      const overlapsHorizontally = horizontalOverlap(surface, playerLeft, playerRight);
       const crossedSurface = previousBottom <= surface.y + 5 && currentBottom >= surface.y;
 
       if (overlapsHorizontally && crossedSurface) {
@@ -583,11 +637,30 @@ function update(deltaTime) {
     player.y = landingSurface.y - player.height;
     player.velocityY = 0;
     player.onGround = true;
-  } else if (player.y + player.height >= gameState.viewportHeight) {
-    player.y = gameState.viewportHeight - player.height;
-    player.velocityY = 0;
-    player.onGround = true;
   } else {
+    const currentTop = player.y;
+    let undersideSurface = null;
+    if (player.velocityY < 0) {
+      getCollisionPlatforms().forEach((surface) => {
+        if (surface.type === "ground") {
+          return;
+        }
+        const playerLeft = player.x;
+        const playerRight = player.x + player.width;
+        if (
+          horizontalOverlap(surface, playerLeft, playerRight) &&
+          previousTop >= surface.y + surface.height &&
+          currentTop <= surface.y + surface.height
+        ) {
+          undersideSurface = undersideSurface || surface;
+        }
+      });
+    }
+
+    if (undersideSurface) {
+      player.y = undersideSurface.y + undersideSurface.height;
+      player.velocityY = 0;
+    }
     player.onGround = false;
   }
 
