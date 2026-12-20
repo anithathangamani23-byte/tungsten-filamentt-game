@@ -14,6 +14,19 @@ const gameState = {
   pixelRatio: 1
 };
 
+const levelOneTutorial = {
+  activeStep: 0,
+  dismissed: new Set(),
+  steps: [
+    { id: "movement", title: "Movement", text: "Move with A / D or the Left / Right Arrow keys." },
+    { id: "jump", title: "Jump", text: "Press Space to jump onto platforms." },
+    { id: "approach", title: "Approach", titleText: "Reach the tungsten-glow capstan.", text: "Walk close to the glowing machine. A prompt appears nearby." },
+    { id: "engage", title: "Engage", text: "Press E near the capstan to engage it." },
+    { id: "ratchet", title: "Haul", text: "While engaged, press E repeatedly to ratchet the chain and pull the barge." },
+    { id: "current", title: "Currents", text: "Shifting currents push the barge backward. Time ratchet pulls against strong flow." }
+  ]
+};
+
 const player = {
   x: 0,
   y: 0,
@@ -591,6 +604,26 @@ function initializePlayer() {
   gameState.levelName = levelOneConfig.name;
   gameState.levelEnvironment = levelOneConfig.environment;
   player.initialized = true;
+}
+
+function getTutorialStep() {
+  const capstanDistance = Math.hypot(
+    player.x + player.width * 0.5 - getCapstanPosition().x,
+    player.y + player.height * 0.5 - getCapstanPosition().y
+  );
+
+  if (barge.progress > 0.05) return levelOneTutorial.steps[5];
+  if (tungstenCapstan.active) return levelOneTutorial.steps[4];
+  if (tungstenCapstan.inRange) return levelOneTutorial.steps[3];
+  if (capstanDistance < 260) return levelOneTutorial.steps[2];
+  if (pressedKeys.size > 0 && !levelOneTutorial.dismissed.has("movement")) {
+    return levelOneTutorial.steps[1];
+  }
+  return levelOneTutorial.steps[0];
+}
+
+function dismissTutorialStep(stepId) {
+  levelOneTutorial.dismissed.add(stepId);
 }
 
 function clampPlayerToBoundaries() {
@@ -1534,6 +1567,40 @@ function drawCapstanHUD() {
   context.restore();
 }
 
+function drawLevelOneTutorial() {
+  if (barrierPhaseSystem.level !== 1) {
+    return;
+  }
+
+  const step = getTutorialStep();
+  if (!step || levelOneTutorial.dismissed.has(step.id)) {
+    return;
+  }
+
+  const width = gameState.viewportWidth;
+  const boxWidth = Math.min(430, width * 0.62);
+  const boxX = width * 0.5 - boxWidth * 0.5;
+  const boxY = 72;
+
+  context.save();
+  context.fillStyle = "rgba(9, 8, 13, 0.94)";
+  context.fillRect(boxX, boxY, boxWidth, 68);
+  context.strokeStyle = "#79d5d0";
+  context.lineWidth = 1;
+  context.strokeRect(boxX, boxY, boxWidth, 68);
+  context.textAlign = "left";
+  context.fillStyle = "#ffad43";
+  context.font = "12px monospace";
+  context.fillText(step.title.toUpperCase(), boxX + 14, boxY + 20);
+  context.fillStyle = "#dcd5c6";
+  context.font = "11px monospace";
+  context.fillText(step.text, boxX + 14, boxY + 43);
+  context.fillStyle = "#79d5d0";
+  context.textAlign = "right";
+  context.fillText("[X] DISMISS", boxX + boxWidth - 12, boxY + 20);
+  context.restore();
+}
+
 function drawLaboratory(elapsedTime) {
   if (!context) {
     return;
@@ -1556,6 +1623,7 @@ function drawLaboratory(elapsedTime) {
   drawTungstenCapstan(elapsedTime);
   drawAnchorChain();
   drawCapstanHUD();
+  drawLevelOneTutorial();
 
   context.save();
   context.fillStyle = "rgba(255, 173, 67, 0.22)";
@@ -1865,6 +1933,12 @@ window.addEventListener("resize", resizeCanvas);
 
 window.addEventListener("keydown", (event) => {
   const key = event.code === "Space" ? "space" : event.key.toLowerCase();
+  if (key === "x" && !event.repeat) {
+    const step = getTutorialStep();
+    if (step) {
+      dismissTutorialStep(step.id);
+    }
+  }
   if (["arrowleft", "arrowright", "a", "d", "space"].includes(key)) {
     event.preventDefault();
     if (key === "space" && !event.repeat) {
