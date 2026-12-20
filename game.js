@@ -196,7 +196,7 @@ const barrierPhaseSystem = {
   elapsed: 0,
   warningSeconds: 3,
   timings: {
-    1: { red: 14, amber: 12, cyan: 14 },
+    1: { red: 18, amber: 16, cyan: 18 },
     2: { red: 10, amber: 9, cyan: 11 }
   },
   rules: {
@@ -303,7 +303,7 @@ let ratchetRequested = false;
 let capstanActivateRequested = false;
 
 const laboratoryCurrent = {
-  levelPreset: "medium",
+  levelPreset: "calm",
   presets: {
     calm: 0.35,
     medium: 0.65,
@@ -346,6 +346,16 @@ const barge = {
   startNormalizedX: 0.82,
   destinationNormalizedX: 0.24,
   destinationNormalizedY: 0.78
+};
+
+const levelOneConfig = {
+  name: "Guided Starter",
+  environment: "calm",
+  playerSpawnNormalizedX: 0.34,
+  destinationNormalizedX: 0.24,
+  bargeWeight: 185,
+  capstanCount: 1,
+  barrierLevel: 1
 };
 
 function getBargePosition() {
@@ -567,7 +577,9 @@ function horizontalOverlap(rect, left, right) {
 
 function initializePlayer() {
   const groundY = gameState.viewportHeight * 0.81 - player.height;
-  player.x = gameState.viewportWidth * 0.5 - player.width * 0.5;
+  player.x =
+    gameState.viewportWidth * levelOneConfig.playerSpawnNormalizedX -
+    player.width * 0.5;
   player.y = Math.max(0, groundY);
   player.velocityX = 0;
   player.velocityY = 0;
@@ -576,6 +588,8 @@ function initializePlayer() {
   player.invulnerableFor = 0;
   player.damageFlash = 0;
   gameState.lost = false;
+  gameState.levelName = levelOneConfig.name;
+  gameState.levelEnvironment = levelOneConfig.environment;
   player.initialized = true;
 }
 
@@ -1552,6 +1566,15 @@ function drawLaboratory(elapsedTime) {
 
   drawPanel(width, height);
 
+  context.save();
+  context.fillStyle = "rgba(9, 8, 13, 0.72)";
+  context.fillRect(width * 0.5 - 110, 10, 220, 24);
+  context.textAlign = "center";
+  context.fillStyle = "#79d5d0";
+  context.font = "11px monospace";
+  context.fillText("LEVEL 1 // GUIDED STARTER", width * 0.5, 26);
+  context.restore();
+
   if (gameState.lost) {
     context.save();
     context.fillStyle = "rgba(9, 8, 13, 0.82)";
@@ -1824,6 +1847,12 @@ function initializeGame() {
   }
 
   resizeCanvas();
+  laboratoryCurrent.levelPreset = "calm";
+  laboratoryCurrent.strength = laboratoryCurrent.presets.calm;
+  barge.weight = levelOneConfig.bargeWeight;
+  barge.destinationNormalizedX = levelOneConfig.destinationNormalizedX;
+  barrierPhaseSystem.warningSeconds = 4;
+  barrierPhaseSystem.level = levelOneConfig.barrierLevel;
   initializePlayer();
   setBarrierLevel(barrierPhaseSystem.level);
   runLoadingSequence();
