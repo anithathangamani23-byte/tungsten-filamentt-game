@@ -86,6 +86,53 @@ const barrierLayouts = {
 
 let activeBarrierLayout = "annex";
 
+function createGlassAnode(normalizedX, normalizedY, normalizedWidth, normalizedHeight) {
+  return {
+    x: normalizedX,
+    y: normalizedY,
+    width: normalizedWidth,
+    height: normalizedHeight,
+    temperature: 22,
+    maxTemperature: 120,
+    active: false
+  };
+}
+
+const glassAnodeLayouts = {
+  annex: [
+    createGlassAnode(0.31, 0.50, 0.055, 0.22),
+    createGlassAnode(0.75, 0.54, 0.050, 0.20)
+  ],
+  reserve: [
+    createGlassAnode(0.28, 0.43, 0.055, 0.25),
+    createGlassAnode(0.61, 0.50, 0.050, 0.22)
+  ]
+};
+
+function getActiveGlassAnodes() {
+  return glassAnodeLayouts[activeBarrierLayout] || glassAnodeLayouts.annex;
+}
+
+function getGlassAnodeRect(anode) {
+  return {
+    x: gameState.viewportWidth * anode.x,
+    y: gameState.viewportHeight * anode.y,
+    width: Math.max(18, gameState.viewportWidth * anode.width),
+    height: Math.max(30, gameState.viewportHeight * anode.height)
+  };
+}
+
+function updateGlassAnodes(deltaTime) {
+  getActiveGlassAnodes().forEach((anode, index) => {
+    anode.active = Math.sin(gameState.elapsedTime * 0.75 + index * 1.8) > 0.2;
+    const targetTemperature = anode.active ? anode.maxTemperature : 22;
+    const temperatureRate = anode.active ? 18 : 10;
+    const difference = targetTemperature - anode.temperature;
+    anode.temperature += Math.sign(difference)
+      * Math.min(Math.abs(difference), temperatureRate * deltaTime);
+  });
+}
+
 const barrierPhaseSystem = {
   level: 1,
   phases: ["red", "amber", "cyan"],
@@ -889,6 +936,59 @@ function drawPlatforms(width, height) {
   context.restore();
 }
 
+function drawGlassAnodes(elapsedTime) {
+  getActiveGlassAnodes().forEach((anode, index) => {
+    const rect = getGlassAnodeRect(anode);
+    const heat = Math.max(0, Math.min(1, (anode.temperature - 22) / (anode.maxTemperature - 22)));
+    const pulse = 0.72 + Math.sin(elapsedTime * 4.5 + index) * 0.18;
+
+    context.save();
+    context.translate(rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
+
+    context.fillStyle = `rgba(121, 213, 208, ${0.06 + heat * 0.07})`;
+    context.strokeStyle = `rgba(205, 235, 232, ${0.48 + pulse * 0.16})`;
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(-rect.width * 0.38, rect.height * 0.5);
+    context.quadraticCurveTo(-rect.width * 0.5, 0, -rect.width * 0.34, -rect.height * 0.42);
+    context.quadraticCurveTo(0, -rect.height * 0.58, rect.width * 0.34, -rect.height * 0.42);
+    context.quadraticCurveTo(rect.width * 0.5, 0, rect.width * 0.38, rect.height * 0.5);
+    context.closePath();
+    context.fill();
+    context.stroke();
+
+    context.shadowColor = anode.active ? "#79d5d0" : "#ffad43";
+    context.shadowBlur = (anode.active ? 18 : 8) * pulse;
+    context.strokeStyle = anode.active ? "#a8fff7" : "#ffd38a";
+    context.fillStyle = anode.active ? "#79d5d0" : "#ffad43";
+    context.lineWidth = 2.5;
+    context.beginPath();
+    context.moveTo(-rect.width * 0.2, rect.height * 0.34);
+    context.lineTo(-rect.width * 0.16, -rect.height * 0.12);
+    context.quadraticCurveTo(0, -rect.height * 0.26, rect.width * 0.16, -rect.height * 0.12);
+    context.lineTo(rect.width * 0.2, rect.height * 0.34);
+    context.stroke();
+
+    context.globalAlpha = anode.active ? 0.9 : 0.45;
+    context.beginPath();
+    context.arc(0, -rect.height * 0.18, 4 + heat * 3, 0, Math.PI * 2);
+    context.fill();
+
+    context.globalAlpha = 0.9;
+    context.shadowBlur = 0;
+    context.strokeStyle = "#77727a";
+    context.lineWidth = 4;
+    context.beginPath();
+    context.moveTo(-rect.width * 0.38, rect.height * 0.5);
+    context.lineTo(-rect.width * 0.38, rect.height * 0.68);
+    context.moveTo(rect.width * 0.38, rect.height * 0.5);
+    context.lineTo(rect.width * 0.38, rect.height * 0.68);
+    context.stroke();
+
+    context.restore();
+  });
+}
+
 function drawEnergyBarriers(elapsedTime) {
   getActiveBarriers().forEach((barrier, barrierIndex) => {
     if (!barrier.active) {
@@ -941,7 +1041,7 @@ function drawEnergyBarriers(elapsedTime) {
     context.textAlign = "center";
     context.font = "13px monospace";
     context.fillText(
-      `${barrierPhaseSystem.lastCollisionType === "barge" ? "BARGE" : "PLAYER"} // BARRIER BLOCK`,
+      `${barrierPhaseSystem.lastCollisionType === "barge" ? "BARGE" : barrierPhaseSystem.lastCollisionType === "anode" ? "ANODE" : "PLAYER"} // BARRIER BLOCK`,
       width * 0.5,
       82
     );
@@ -1316,6 +1416,7 @@ function drawLaboratory(elapsedTime) {
   drawAtmosphericLighting(width, height, elapsedTime);
   drawTungstenMachinery(width, height, elapsedTime);
   drawPlatforms(width, height);
+  drawGlassAnodes(elapsedTime);
   drawEnergyBarriers(elapsedTime);
   drawBarrierPhaseWarning(elapsedTime);
   drawDestination();
@@ -1362,6 +1463,7 @@ function runLoadingSequence() {
 function update(deltaTime) {
   gameState.elapsedTime += deltaTime;
   updateBarrierPhases(deltaTime);
+  updateGlassAnodes(deltaTime);
   updateCapstan(deltaTime);
   updateBarge(deltaTime);
 
@@ -1449,6 +1551,29 @@ function update(deltaTime) {
       player.velocityX = 0;
       barrierPhaseSystem.collisionFeedback = getBarrierRuleSet().feedbackIntensity;
       barrierPhaseSystem.lastCollisionType = "player";
+    }
+  });
+
+  getActiveGlassAnodes().forEach((anode) => {
+    const rect = getGlassAnodeRect(anode);
+    const playerBottom = player.y + player.height;
+    const playerTop = player.y;
+    const verticallyInside = playerBottom > rect.y && playerTop < rect.y + rect.height;
+    const horizontallyInside =
+      player.x + player.width > rect.x && player.x < rect.x + rect.width;
+    if (verticallyInside && horizontallyInside) {
+      const previousLeft = player.x - player.velocityX * deltaTime;
+      const previousRight = previousLeft + player.width;
+      if (previousRight <= rect.x) {
+        player.x = rect.x - player.width;
+      } else if (previousLeft >= rect.x + rect.width) {
+        player.x = rect.x + rect.width;
+      } else {
+        player.x = player.x < rect.x ? rect.x - player.width : rect.x + rect.width;
+      }
+      player.velocityX = 0;
+      barrierPhaseSystem.collisionFeedback = getBarrierRuleSet().feedbackIntensity;
+      barrierPhaseSystem.lastCollisionType = "anode";
     }
   });
 
