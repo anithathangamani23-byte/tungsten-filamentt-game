@@ -7,6 +7,7 @@ const loadingProgress = document.getElementById("loadingProgress");
 
 const gameState = {
   running: false,
+  mode: "menu",
   elapsedTime: 0,
   lastFrameTime: 0,
   viewportWidth: 1280,
@@ -575,6 +576,7 @@ function updateLevelTwoHauling(deltaTime) {
     levelTwoBarges.every((targetBarge) => targetBarge.completed)
   ) {
     gameState.completed = true;
+    gameState.mode = "victory";
   }
 }
 
@@ -670,6 +672,7 @@ function updateBarge(deltaTime) {
     gameState.completed = true;
     barge.velocityX = 0;
     tungstenCapstan.active = false;
+    gameState.mode = "victory";
   }
 }
 
@@ -807,6 +810,50 @@ function initializePlayer() {
   gameState.levelName = levelOneConfig.name;
   gameState.levelEnvironment = levelOneConfig.environment;
   player.initialized = true;
+}
+
+function resetCurrentLevel() {
+  barge.normalizedX = barge.startNormalizedX;
+  barge.velocityX = 0;
+  barge.progress = 0;
+  tungstenCapstan.active = false;
+  tungstenCapstan.rotation = 0;
+  tungstenCapstan.rotationSpeed = 0;
+  tungstenCapstan.targetRotationSpeed = 0;
+  tungstenCapstan.chainLength = 520;
+  tungstenCapstan.chainTension = 0.5;
+  levelTwoBarges.forEach((targetBarge) => {
+    targetBarge.normalizedX = targetBarge.startNormalizedX;
+    targetBarge.velocityX = 0;
+    targetBarge.progress = 0;
+    targetBarge.completed = false;
+  });
+  levelTwoCapstans.forEach((capstan) => {
+    capstan.active = false;
+    capstan.rotation = 0;
+    capstan.rotationSpeed = 0;
+    capstan.targetRotationSpeed = 0;
+  });
+  getActiveGlassAnodes().forEach((anode) => {
+    anode.temperature = 22;
+    anode.active = false;
+    anode.overheated = false;
+    anode.cooldownRemaining = 0;
+    anode.cycleElapsed = 0;
+    anode.state = "idle";
+  });
+  gameState.completed = false;
+  gameState.lost = false;
+  gameState.mode = "playing";
+  initializePlayer();
+  setBarrierLevel(barrierPhaseSystem.level);
+}
+
+function returnToMenu() {
+  gameState.menuOpen = true;
+  gameState.mode = "menu";
+  gameState.completed = false;
+  gameState.lost = false;
 }
 
 function getTutorialStep() {
@@ -2191,6 +2238,12 @@ function runLoadingSequence() {
 }
 
 function update(deltaTime) {
+  if (gameState.mode !== "playing") {
+    return;
+  }
+  if (gameState.lost && gameState.mode !== "defeat") {
+    gameState.mode = "defeat";
+  }
   if (gameState.completed || gameState.lost) {
     gameState.elapsedTime += deltaTime;
     return;
@@ -2318,6 +2371,7 @@ function update(deltaTime) {
         player.damageFlash = 1;
         if (player.health <= 0) {
           gameState.lost = true;
+          gameState.mode = "defeat";
         }
       }
     }
@@ -2398,11 +2452,66 @@ function render() {
   }
   drawLaboratory(gameState.elapsedTime);
   drawPlayer(gameState.elapsedTime);
+  if (gameState.mode === "paused") {
+    drawPauseScreen();
+  } else if (gameState.mode === "defeat") {
+    drawDefeatScreen();
+  }
   if (barrierPhaseSystem.level === 2) {
     drawLevelTwoVictory();
   } else {
     drawLevelOneVictory();
   }
+}
+
+function drawOverlayPanel(title, subtitle, actions) {
+  const width = gameState.viewportWidth;
+  const height = gameState.viewportHeight;
+  const panelWidth = Math.min(520, width * 0.78);
+  const panelHeight = 244;
+  const panelX = width * 0.5 - panelWidth * 0.5;
+  const panelY = height * 0.5 - panelHeight * 0.5;
+
+  context.save();
+  context.fillStyle = "rgba(5, 5, 8, 0.84)";
+  context.fillRect(0, 0, width, height);
+  context.fillStyle = "#15131a";
+  context.strokeStyle = "#79d5d0";
+  context.fillRect(panelX, panelY, panelWidth, panelHeight);
+  context.strokeRect(panelX, panelY, panelWidth, panelHeight);
+  context.textAlign = "center";
+  context.fillStyle = "#ffad43";
+  context.font = "26px monospace";
+  context.fillText(title, width * 0.5, panelY + 58);
+  context.fillStyle = "#dcd5c6";
+  context.font = "12px monospace";
+  context.fillText(subtitle, width * 0.5, panelY + 94);
+
+  actions.forEach((action, index) => {
+    const y = panelY + 128 + index * 48;
+    context.fillStyle = "#24232a";
+    context.fillRect(panelX + 54, y, panelWidth - 108, 38);
+    context.strokeStyle = "#aaa5a0";
+    context.strokeRect(panelX + 54, y, panelWidth - 108, 38);
+    context.fillStyle = "#79d5d0";
+    context.fillText(action.label, width * 0.5, y + 25);
+  });
+  context.restore();
+  return { panelX, panelY, panelWidth, panelHeight };
+}
+
+function drawPauseScreen() {
+  drawOverlayPanel("PAUSED", "Press P or Escape to resume.", [
+    { label: "RESUME" },
+    { label: "RESTART LEVEL" }
+  ]);
+}
+
+function drawDefeatScreen() {
+  drawOverlayPanel("OPERATOR LOST", "Health depleted.", [
+    { label: "RESTART LEVEL" },
+    { label: "MAIN MENU" }
+  ]);
 }
 
 function gameLoop(timestamp) {
@@ -2417,9 +2526,9 @@ function gameLoop(timestamp) {
   const deltaTime = Math.min((timestamp - gameState.lastFrameTime) / 1000, 0.1);
   gameState.lastFrameTime = timestamp;
 
-  if (!gameState.menuOpen) {
+  if (gameState.mode === "playing") {
     update(deltaTime);
-  } else {
+  } else if (gameState.mode === "menu") {
     gameState.elapsedTime += deltaTime;
   }
   render();
@@ -2428,6 +2537,7 @@ function gameLoop(timestamp) {
 
 function startSelectedLevel(level) {
   gameState.menuOpen = false;
+  gameState.mode = "playing";
   gameState.instructionsOpen = false;
   gameState.completed = false;
   gameState.lost = false;
@@ -2586,6 +2696,35 @@ function drawMainMenu(elapsedTime) {
 window.addEventListener("resize", resizeCanvas);
 
 canvas.addEventListener("click", (event) => {
+  if (gameState.mode === "paused" || gameState.mode === "defeat") {
+    const bounds = canvas.getBoundingClientRect();
+    const x = (event.clientX - bounds.left) * gameState.viewportWidth / bounds.width;
+    const y = (event.clientY - bounds.top) * gameState.viewportHeight / bounds.height;
+    const width = gameState.viewportWidth;
+    const height = gameState.viewportHeight;
+    const panelWidth = Math.min(520, width * 0.78);
+    const panelX = width * 0.5 - panelWidth * 0.5;
+    const panelY = height * 0.5 - 122;
+    if (x >= panelX + 54 && x <= panelX + panelWidth - 54) {
+      if (y >= panelY + 128 && y <= panelY + 166) {
+        if (gameState.mode === "paused") {
+          gameState.mode = "playing";
+          gameState.lastFrameTime = 0;
+        } else {
+          resetCurrentLevel();
+        }
+        return;
+      }
+      if (y >= panelY + 176 && y <= panelY + 214) {
+        if (gameState.mode === "paused") {
+          resetCurrentLevel();
+        } else {
+          returnToMenu();
+        }
+        return;
+      }
+    }
+  }
   if (gameState.menuOpen) {
     const bounds = canvas.getBoundingClientRect();
     const x = (event.clientX - bounds.left) * gameState.viewportWidth / bounds.width;
@@ -2649,6 +2788,8 @@ canvas.addEventListener("click", (event) => {
         targetBarge.completed = false;
       });
       gameState.completed = false;
+      gameState.mode = "playing";
+      gameState.lastFrameTime = 0;
     } else if (
       x >= panelX + 54 &&
       x <= panelX + panelWidth - 54 &&
@@ -2659,6 +2800,8 @@ canvas.addEventListener("click", (event) => {
       laboratoryCurrent.levelPreset = "calm";
       gameState.completed = false;
       initializePlayer();
+      gameState.mode = "playing";
+      gameState.lastFrameTime = 0;
     }
     return;
   }
@@ -2671,6 +2814,8 @@ canvas.addEventListener("click", (event) => {
   ) {
     configureLevelTwo();
     gameState.completed = false;
+    gameState.mode = "playing";
+    gameState.lastFrameTime = 0;
   } else if (
     x >= panelX + 44 &&
     x <= panelX + panelWidth - 44 &&
@@ -2685,11 +2830,23 @@ canvas.addEventListener("click", (event) => {
     initializePlayer();
     setBarrierLevel(1);
     gameState.completed = false;
+    gameState.mode = "playing";
+    gameState.lastFrameTime = 0;
   }
 });
 
 window.addEventListener("keydown", (event) => {
   const key = event.code === "Space" ? "space" : event.key.toLowerCase();
+  if (!gameState.menuOpen && (key === "escape" || key === "p")) {
+    event.preventDefault();
+    if (gameState.mode === "playing") {
+      gameState.mode = "paused";
+    } else if (gameState.mode === "paused") {
+      gameState.mode = "playing";
+      gameState.lastFrameTime = 0;
+    }
+    return;
+  }
   if (gameState.menuOpen) {
     if (key === "arrowleft" || key === "arrowright") {
       event.preventDefault();
