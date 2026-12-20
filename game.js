@@ -84,7 +84,10 @@ const barge = {
   weight: 185,
   velocityX: 0,
   velocityY: 0,
-  currentResistance: 0,
+  rollingResistance: 0.32,
+  currentResistance: 0.18,
+  progress: 0,
+  startNormalizedX: 0.82,
   destinationNormalizedX: 0.24,
   destinationNormalizedY: 0.78
 };
@@ -104,17 +107,29 @@ function getBargeDestination() {
 }
 
 function updateBarge(deltaTime) {
-  const previousLength = tungstenCapstan.chainLength;
   const capstan = getCapstanPosition();
   const bargePosition = getBargePosition();
-  const chainDirection = Math.sign(capstan.x - bargePosition.x);
-  const haulingForce = tungstenCapstan.rotationSpeed * 520;
-  const acceleration = haulingForce / Math.max(1, barge.weight);
-  barge.velocityX += chainDirection * acceleration * deltaTime;
+  const chainVectorX = capstan.x - bargePosition.x;
+  const chainDistance = Math.abs(chainVectorX);
+  const chainDirection = chainVectorX === 0 ? 0 : Math.sign(chainVectorX);
+  const validHaulDirection = chainDirection < 0;
+  const haulingForce =
+    validHaulDirection && tungstenCapstan.rotationSpeed > 0.01
+      ? tungstenCapstan.rotationSpeed * 820
+      : 0;
+  const resistance = barge.weight * (barge.rollingResistance + barge.currentResistance);
+  const netForce = Math.max(0, haulingForce - resistance);
+  const acceleration = netForce / Math.max(1, barge.weight);
 
-  const damping = Math.pow(0.08, deltaTime);
-  barge.velocityX *= damping;
-  barge.normalizedX += (barge.velocityX * deltaTime) / Math.max(1, gameState.viewportWidth);
+  if (haulingForce > 0 && chainDirection < 0 && chainDistance > 40) {
+    barge.velocityX += chainDirection * acceleration * deltaTime;
+  } else {
+    barge.velocityX *= Math.pow(0.025, deltaTime);
+  }
+
+  const maxVelocity = 34;
+  barge.velocityX = Math.max(-maxVelocity, Math.min(maxVelocity, barge.velocityX));
+  barge.normalizedX += barge.velocityX * deltaTime / Math.max(1, gameState.viewportWidth);
 
   const destination = getBargeDestination();
   const destinationPadding = barge.width * 0.5;
@@ -125,12 +140,10 @@ function updateBarge(deltaTime) {
     barge.velocityX = 0;
   }
 
-  if (tungstenCapstan.rotationSpeed > 0.01) {
-    tungstenCapstan.chainLength = Math.max(
-      tungstenCapstan.minChainLength,
-      previousLength - Math.abs(barge.velocityX) * deltaTime * 0.018
-    );
-  }
+  const travelDistance = barge.startNormalizedX - barge.destinationNormalizedX;
+  barge.progress = travelDistance > 0
+    ? Math.max(0, Math.min(1, (barge.startNormalizedX - barge.normalizedX) / travelDistance))
+    : 1;
 }
 
 function getCapstanPosition() {
@@ -911,9 +924,9 @@ function drawCapstanHUD() {
 
   if (tungstenCapstan.active) {
     context.fillStyle = "rgba(9, 8, 13, 0.9)";
-    context.fillRect(18, 18, Math.min(280, width * 0.34), 58);
+    context.fillRect(18, 18, Math.min(280, width * 0.34), 74);
     context.strokeStyle = "#ffad43";
-    context.strokeRect(18, 18, Math.min(280, width * 0.34), 58);
+    context.strokeRect(18, 18, Math.min(280, width * 0.34), 74);
     context.fillStyle = "#ffd38a";
     context.font = `${Math.max(12, width * 0.012)}px monospace`;
     context.textAlign = "left";
@@ -921,7 +934,22 @@ function drawCapstanHUD() {
     context.fillStyle = "#79d5d0";
     context.font = `${Math.max(10, width * 0.009)}px monospace`;
     context.fillText("E: ratchet  |  E/Escape: release", 34, 60);
+    context.fillStyle = "#302e35";
+    context.fillRect(34, 70, 220, 8);
+    context.fillStyle = "#ffad43";
+    context.fillRect(34, 70, 220 * barge.progress, 8);
   }
+
+  context.fillStyle = "rgba(9, 8, 13, 0.82)";
+  context.fillRect(width - 214, 18, 196, 48);
+  context.strokeStyle = "#77727a";
+  context.strokeRect(width - 214, 18, 196, 48);
+  context.textAlign = "left";
+  context.fillStyle = "#aaa5a0";
+  context.font = `${Math.max(10, width * 0.009)}px monospace`;
+  context.fillText("BARGE HAULING", width - 198, 38);
+  context.fillStyle = "#79d5d0";
+  context.fillText(`${Math.round(barge.progress * 100)}% COMPLETE`, width - 198, 57);
 
   context.restore();
 }
