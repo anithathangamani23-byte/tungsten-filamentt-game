@@ -20,17 +20,34 @@ const player = {
   width: 34,
   height: 58,
   speed: 230,
+  velocityX: 0,
+  velocityY: 0,
+  acceleration: 1800,
+  friction: 2200,
+  gravity: 1450,
+  jumpStrength: 560,
+  onGround: true,
   facing: 1,
   state: "idle",
   initialized: false
 };
 
 const pressedKeys = new Set();
+let jumpRequested = false;
+
+const laboratoryPlatforms = [
+  { x: 0.08, y: 0.79, w: 0.24, h: 0.025 },
+  { x: 0.38, y: 0.64, w: 0.24, h: 0.025 },
+  { x: 0.68, y: 0.79, w: 0.24, h: 0.025 }
+];
 
 function initializePlayer() {
   const groundY = gameState.viewportHeight * 0.81 - player.height;
   player.x = gameState.viewportWidth * 0.5 - player.width * 0.5;
   player.y = Math.max(0, groundY);
+  player.velocityX = 0;
+  player.velocityY = 0;
+  player.onGround = true;
   player.initialized = true;
 }
 
@@ -420,13 +437,7 @@ function drawTungstenMachinery(width, height, elapsedTime) {
 function drawPlatforms(width, height) {
   context.save();
 
-  const platforms = [
-    { x: 0.08, y: 0.79, w: 0.24, h: 0.025 },
-    { x: 0.38, y: 0.64, w: 0.24, h: 0.025 },
-    { x: 0.68, y: 0.79, w: 0.24, h: 0.025 }
-  ];
-
-  platforms.forEach((platform) => {
+  laboratoryPlatforms.forEach((platform) => {
     const x = width * platform.x;
     const y = height * platform.y;
     const platformWidth = width * platform.w;
@@ -513,11 +524,78 @@ function update(deltaTime) {
   const direction = (movingRight ? 1 : 0) - (movingLeft ? 1 : 0);
 
   if (direction !== 0) {
-    player.x += direction * player.speed * deltaTime;
+    const targetVelocity = direction * player.speed;
+    const velocityChange = player.acceleration * deltaTime;
+    if (player.velocityX < targetVelocity) {
+      player.velocityX = Math.min(targetVelocity, player.velocityX + velocityChange);
+    } else {
+      player.velocityX = Math.max(targetVelocity, player.velocityX - velocityChange);
+    }
     player.facing = direction;
     player.state = "running";
   } else {
+    if (player.velocityX > 0) {
+      player.velocityX = Math.max(0, player.velocityX - player.friction * deltaTime);
+    } else if (player.velocityX < 0) {
+      player.velocityX = Math.min(0, player.velocityX + player.friction * deltaTime);
+    }
     player.state = "idle";
+  }
+
+  if (jumpRequested && player.onGround) {
+    player.velocityY = -player.jumpStrength;
+    player.onGround = false;
+  }
+  jumpRequested = false;
+
+  player.x += player.velocityX * deltaTime;
+  const previousBottom = player.y + player.height;
+  player.velocityY += player.gravity * deltaTime;
+  player.y += player.velocityY * deltaTime;
+
+  const surfaces = [{ x: 0, y: gameState.viewportHeight * 0.81, width: gameState.viewportWidth }];
+  laboratoryPlatforms.forEach((platform) => {
+    surfaces.push({
+      x: gameState.viewportWidth * platform.x,
+      y: gameState.viewportHeight * platform.y,
+      width: gameState.viewportWidth * platform.w
+    });
+  });
+
+  let landingSurface = null;
+  if (player.velocityY >= 0) {
+    const currentBottom = player.y + player.height;
+    surfaces.forEach((surface) => {
+      const playerLeft = player.x;
+      const playerRight = player.x + player.width;
+      const overlapsHorizontally = playerRight > surface.x && playerLeft < surface.x + surface.width;
+      const crossedSurface = previousBottom <= surface.y + 5 && currentBottom >= surface.y;
+
+      if (overlapsHorizontally && crossedSurface) {
+        if (!landingSurface || surface.y < landingSurface.y) {
+          landingSurface = surface;
+        }
+      }
+    });
+  }
+
+  if (landingSurface) {
+    player.y = landingSurface.y - player.height;
+    player.velocityY = 0;
+    player.onGround = true;
+  } else if (player.y + player.height >= gameState.viewportHeight) {
+    player.y = gameState.viewportHeight - player.height;
+    player.velocityY = 0;
+    player.onGround = true;
+  } else {
+    player.onGround = false;
+  }
+
+  if (player.y <= 0) {
+    player.y = 0;
+    if (player.velocityY < 0) {
+      player.velocityY = 0;
+    }
   }
 
   clampPlayerToBoundaries();
@@ -566,15 +644,19 @@ function initializeGame() {
 window.addEventListener("resize", resizeCanvas);
 
 window.addEventListener("keydown", (event) => {
-  const key = event.key.toLowerCase();
-  if (["arrowleft", "arrowright", "a", "d"].includes(key)) {
+  const key = event.code === "Space" ? "space" : event.key.toLowerCase();
+  if (["arrowleft", "arrowright", "a", "d", "space"].includes(key)) {
     event.preventDefault();
+    if (key === "space" && !event.repeat) {
+      jumpRequested = true;
+    }
     pressedKeys.add(key);
   }
 });
 
 window.addEventListener("keyup", (event) => {
-  pressedKeys.delete(event.key.toLowerCase());
+  const key = event.code === "Space" ? "space" : event.key.toLowerCase();
+  pressedKeys.delete(key);
 });
 
 window.addEventListener("blur", () => {
