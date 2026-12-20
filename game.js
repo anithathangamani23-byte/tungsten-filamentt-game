@@ -387,6 +387,78 @@ const barge = {
   destinationNormalizedY: 0.78
 };
 
+const levelTwoCapstans = [
+  {
+    id: "upper",
+    normalizedX: 0.42,
+    normalizedY: 0.34,
+    rotation: 0,
+    rotationSpeed: 0,
+    targetRotationSpeed: 0,
+    ratchetStep: 0.34,
+    ratchetCooldown: 0,
+    interactionRange: 118,
+    inRange: false,
+    active: false,
+    chainLength: 520,
+    chainTension: 0.5,
+    minChainLength: 100,
+    maxChainLength: 620,
+    ratchetFlash: 0
+  },
+  {
+    id: "lower",
+    normalizedX: 0.72,
+    normalizedY: 0.73,
+    rotation: 0,
+    rotationSpeed: 0,
+    targetRotationSpeed: 0,
+    ratchetStep: 0.34,
+    ratchetCooldown: 0,
+    interactionRange: 118,
+    inRange: false,
+    active: false,
+    chainLength: 520,
+    chainTension: 0.5,
+    minChainLength: 100,
+    maxChainLength: 620,
+    ratchetFlash: 0
+  }
+];
+
+const levelTwoBarges = [
+  {
+    id: "upper",
+    normalizedX: 0.88,
+    normalizedY: 0.40,
+    startNormalizedX: 0.88,
+    destinationNormalizedX: 0.62,
+    width: 210,
+    height: 68,
+    weight: 210,
+    velocityX: 0,
+    progress: 0,
+    completed: false,
+    rollingResistance: 0.32,
+    currentResistance: 0.18
+  },
+  {
+    id: "lower",
+    normalizedX: 0.88,
+    normalizedY: 0.78,
+    startNormalizedX: 0.88,
+    destinationNormalizedX: 0.20,
+    width: 230,
+    height: 78,
+    weight: 225,
+    velocityX: 0,
+    progress: 0,
+    completed: false,
+    rollingResistance: 0.32,
+    currentResistance: 0.18
+  }
+];
+
 const levelOneConfig = {
   name: "Guided Starter",
   environment: "calm",
@@ -409,6 +481,82 @@ function getBargeDestination() {
     x: gameState.viewportWidth * barge.destinationNormalizedX,
     y: gameState.viewportHeight * barge.destinationNormalizedY
   };
+}
+
+function getLevelTwoCapstanPosition(capstan) {
+  return {
+    x: gameState.viewportWidth * capstan.normalizedX,
+    y: gameState.viewportHeight * capstan.normalizedY
+  };
+}
+
+function getLevelTwoBargePosition(targetBarge) {
+  return {
+    x: gameState.viewportWidth * targetBarge.normalizedX,
+    y: gameState.viewportHeight * targetBarge.normalizedY
+  };
+}
+
+function updateLevelTwoHauling(deltaTime) {
+  if (barrierPhaseSystem.level !== 2) {
+    return;
+  }
+
+  levelTwoCapstans.forEach((capstan, index) => {
+    const targetBarge = levelTwoBarges[index];
+    const capstanPosition = getLevelTwoCapstanPosition(capstan);
+    const bargePosition = getLevelTwoBargePosition(targetBarge);
+    const playerCenterX = player.x + player.width * 0.5;
+    const playerCenterY = player.y + player.height * 0.5;
+    capstan.inRange =
+      Math.hypot(playerCenterX - capstanPosition.x, playerCenterY - capstanPosition.y) <=
+      capstan.interactionRange;
+
+    capstan.targetRotationSpeed *= Math.pow(0.18, deltaTime);
+    capstan.rotationSpeed +=
+      (capstan.targetRotationSpeed - capstan.rotationSpeed) *
+      Math.min(1, deltaTime * 12);
+    capstan.rotation += capstan.rotationSpeed * deltaTime;
+
+    if (targetBarge.completed) {
+      targetBarge.velocityX *= Math.pow(0.08, deltaTime);
+    } else {
+      const haulingForce =
+        capstan.rotationSpeed > 0.01 ? capstan.rotationSpeed * 820 : 0;
+      const currentForce =
+        targetBarge.weight *
+        laboratoryCurrent.direction *
+        laboratoryCurrent.strength *
+        (0.58 + targetBarge.currentResistance);
+      const resistance =
+        targetBarge.weight *
+        (targetBarge.rollingResistance + targetBarge.currentResistance) *
+        (0.55 + laboratoryCurrent.strength * 0.45);
+      const netForce = haulingForce - resistance - currentForce;
+
+      if (netForce > 0 && capstanPosition.x > bargePosition.x) {
+        targetBarge.velocityX -=
+          (netForce / targetBarge.weight) * deltaTime;
+      } else {
+        targetBarge.velocityX +=
+          (laboratoryCurrent.direction * currentForce / targetBarge.weight) * deltaTime;
+      }
+
+      targetBarge.velocityX = Math.max(-34, Math.min(34, targetBarge.velocityX));
+      targetBarge.normalizedX +=
+        targetBarge.velocityX * deltaTime / Math.max(1, gameState.viewportWidth);
+
+      const travel = targetBarge.startNormalizedX - targetBarge.destinationNormalizedX;
+      targetBarge.progress = travel > 0
+        ? Math.max(0, Math.min(1, (targetBarge.startNormalizedX - targetBarge.normalizedX) / travel))
+        : 1;
+      if (targetBarge.progress >= 0.995) {
+        targetBarge.progress = 1;
+        targetBarge.completed = true;
+        targetBarge.velocityX = 0;
+      }
+    }
+  });
 }
 
 function updateBarge(deltaTime) {
@@ -1591,6 +1739,21 @@ function drawCapstanHUD() {
     95
   );
 
+  if (barrierPhaseSystem.level === 2) {
+    context.fillStyle = "rgba(9, 8, 13, 0.88)";
+    context.fillRect(18, height - 100, 210, 42);
+    context.strokeStyle = "#77727a";
+    context.strokeRect(18, height - 100, 210, 42);
+    context.fillStyle = "#79d5d0";
+    context.textAlign = "left";
+    context.font = "10px monospace";
+    context.fillText(
+      `UPPER ${Math.round(levelTwoBarges[0].progress * 100)}%  |  LOWER ${Math.round(levelTwoBarges[1].progress * 100)}%`,
+      30,
+      height - 75
+    );
+  }
+
   const activePhase = barrierPhaseSystem.phases[barrierPhaseSystem.phaseIndex];
   const phasePalette = barrierPalette[activePhase];
   context.fillStyle = "rgba(9, 8, 13, 0.88)";
@@ -1671,6 +1834,65 @@ function drawLevelOneTutorial() {
   context.restore();
 }
 
+function drawLevelTwoCapstansAndBarges(elapsedTime) {
+  if (barrierPhaseSystem.level !== 2) {
+    return;
+  }
+
+  levelTwoBarges.forEach((targetBarge) => {
+    const position = getLevelTwoBargePosition(targetBarge);
+    context.save();
+    context.translate(position.x, position.y);
+    context.fillStyle = targetBarge.completed ? "#465b58" : "#302e35";
+    context.strokeStyle = targetBarge.completed ? "#79d5d0" : "#aaa5a0";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(-targetBarge.width * 0.5, -targetBarge.height * 0.15);
+    context.lineTo(targetBarge.width * 0.5, -targetBarge.height * 0.15);
+    context.lineTo(targetBarge.width * 0.42, targetBarge.height * 0.38);
+    context.lineTo(-targetBarge.width * 0.42, targetBarge.height * 0.38);
+    context.closePath();
+    context.fill();
+    context.stroke();
+    context.fillStyle = "#ffad43";
+    context.fillRect(-targetBarge.width * 0.25, -targetBarge.height * 0.45, targetBarge.width * 0.5, 8);
+    context.restore();
+  });
+
+  levelTwoCapstans.forEach((capstan, index) => {
+    const position = getLevelTwoCapstanPosition(capstan);
+    context.save();
+    context.translate(position.x, position.y);
+    context.fillStyle = "#24232a";
+    context.strokeStyle = capstan.inRange ? "#79d5d0" : "#77727a";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.arc(0, 0, 34, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.rotate(capstan.rotation);
+    context.strokeStyle = "#ffad43";
+    context.beginPath();
+    context.moveTo(-24, 0);
+    context.lineTo(24, 0);
+    context.moveTo(0, -24);
+    context.lineTo(0, 24);
+    context.stroke();
+
+    const targetBarge = levelTwoBarges[index];
+    const bargePosition = getLevelTwoBargePosition(targetBarge);
+    context.restore();
+    context.save();
+    context.strokeStyle = "#77727a";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(position.x, position.y);
+    context.lineTo(bargePosition.x - targetBarge.width * 0.5, bargePosition.y);
+    context.stroke();
+    context.restore();
+  });
+}
+
 function drawLaboratory(elapsedTime) {
   if (!context) {
     return;
@@ -1686,6 +1908,7 @@ function drawLaboratory(elapsedTime) {
   drawTungstenMachinery(width, height, elapsedTime);
   drawLevelTwoEnvironment(width, height, elapsedTime);
   drawPlatforms(width, height);
+  drawLevelTwoCapstansAndBarges(elapsedTime);
   drawGlassAnodes(elapsedTime);
   drawEnergyBarriers(elapsedTime);
   drawBarrierPhaseWarning(elapsedTime);
@@ -1824,6 +2047,7 @@ function update(deltaTime) {
   updateGlassAnodes(deltaTime);
   updateCapstan(deltaTime);
   updateBarge(deltaTime);
+  updateLevelTwoHauling(deltaTime);
 
   const movingLeft = pressedKeys.has("arrowleft") || pressedKeys.has("a");
   const movingRight = pressedKeys.has("arrowright") || pressedKeys.has("d");
@@ -2128,7 +2352,13 @@ window.addEventListener("keydown", (event) => {
     pressedKeys.add(key);
   }
   if (key === "e" && !event.repeat) {
-    if (tungstenCapstan.active) {
+    if (barrierPhaseSystem.level === 2) {
+      const nearbyCapstan = levelTwoCapstans.find((capstan) => capstan.inRange);
+      if (nearbyCapstan) {
+        nearbyCapstan.active = true;
+        nearbyCapstan.targetRotationSpeed = nearbyCapstan.ratchetStep;
+      }
+    } else if (tungstenCapstan.active) {
       ratchetRequested = true;
     } else {
       capstanActivateRequested = true;
@@ -2137,6 +2367,11 @@ window.addEventListener("keydown", (event) => {
   if (key === "escape" && tungstenCapstan.active && !event.repeat) {
     tungstenCapstan.active = false;
     player.state = "idle";
+  }
+  if (key === "escape" && barrierPhaseSystem.level === 2 && !event.repeat) {
+    levelTwoCapstans.forEach((capstan) => {
+      capstan.active = false;
+    });
   }
 });
 
