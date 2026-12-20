@@ -95,8 +95,30 @@ const barrierPhaseSystem = {
   timings: {
     1: { red: 14, amber: 12, cyan: 14 },
     2: { red: 10, amber: 9, cyan: 11 }
-  }
+  },
+  rules: {
+    1: { collisionGrace: 0.08, bargeCollisionBuffer: 8, feedbackIntensity: 1 },
+    2: { collisionGrace: 0.04, bargeCollisionBuffer: 5, feedbackIntensity: 1.35 }
+  },
+  collisionFeedback: 0,
+  lastCollisionType: null
 };
+
+function getBarrierRuleSet() {
+  return barrierPhaseSystem.rules[barrierPhaseSystem.level] || barrierPhaseSystem.rules[1];
+}
+
+function getActiveBarrierPhase() {
+  return barrierPhaseSystem.phases[barrierPhaseSystem.phaseIndex];
+}
+
+function isBarrierBlocking(barrier) {
+  return Boolean(
+    barrier &&
+    barrier.active &&
+    barrier.type === getActiveBarrierPhase()
+  );
+}
 
 function getBarrierPhaseDuration() {
   const levelTimings =
@@ -124,6 +146,10 @@ function updateBarrierPhases(deltaTime) {
   getActiveBarriers().forEach((barrier) => {
     barrier.active = barrier.type === activePhase;
   });
+  barrierPhaseSystem.collisionFeedback = Math.max(
+    0,
+    barrierPhaseSystem.collisionFeedback - deltaTime * 2.8
+  );
 }
 
 function setBarrierLevel(level) {
@@ -267,7 +293,41 @@ function updateBarge(deltaTime) {
 
   const maxVelocity = 34;
   barge.velocityX = Math.max(-maxVelocity, Math.min(maxVelocity, barge.velocityX));
-  barge.normalizedX += barge.velocityX * deltaTime / Math.max(1, gameState.viewportWidth);
+  const proposedNormalizedX =
+    barge.normalizedX + barge.velocityX * deltaTime / Math.max(1, gameState.viewportWidth);
+  const proposedBargeLeft =
+    proposedNormalizedX * gameState.viewportWidth - barge.width * 0.5;
+  const proposedBargeRight =
+    proposedNormalizedX * gameState.viewportWidth + barge.width * 0.5;
+  const buffer = getBarrierRuleSet().bargeCollisionBuffer;
+  let blockedByBarrier = false;
+
+  getActiveBarriers().forEach((barrier) => {
+    if (!isBarrierBlocking(barrier)) {
+      return;
+    }
+    const rect = getBarrierRect(barrier);
+    const bargeVerticalOverlap =
+      bargePosition.y + barge.height * 0.38 >= rect.y &&
+      bargePosition.y - barge.height * 0.62 <= rect.y + rect.height;
+    if (
+      bargeVerticalOverlap &&
+      proposedBargeRight + buffer > rect.x &&
+      proposedBargeLeft - buffer < rect.x + rect.width
+    ) {
+      blockedByBarrier = true;
+    }
+  });
+
+  if (blockedByBarrier) {
+    barge.velocityX = 0;
+    barrierPhaseSystem.collisionFeedback = getBarrierRuleSet().feedbackIntensity;
+    barrierPhaseSystem.lastCollisionType = "barge";
+  }
+
+  if (!blockedByBarrier) {
+    barge.normalizedX += barge.velocityX * deltaTime / Math.max(1, gameState.viewportWidth);
+  }
 
   const destination = getBargeDestination();
   const destinationPadding = barge.width * 0.5;
@@ -864,6 +924,29 @@ function drawEnergyBarriers(elapsedTime) {
 
     context.restore();
   });
+
+  if (barrierPhaseSystem.collisionFeedback > 0) {
+    const width = gameState.viewportWidth;
+    const height = gameState.viewportHeight;
+    context.save();
+    context.globalAlpha = Math.min(
+      0.38,
+      barrierPhaseSystem.collisionFeedback * 0.16
+    );
+    context.fillStyle =
+      barrierPalette[getActiveBarrierPhase()].core;
+    context.fillRect(0, 0, width, height);
+    context.globalAlpha = 1;
+    context.fillStyle = "#fff7dd";
+    context.textAlign = "center";
+    context.font = "13px monospace";
+    context.fillText(
+      `${barrierPhaseSystem.lastCollisionType === "barge" ? "BARGE" : "PLAYER"} // BARRIER BLOCK`,
+      width * 0.5,
+      82
+    );
+    context.restore();
+  }
 }
 
 function drawBarrierPhaseWarning(elapsedTime) {
@@ -1342,7 +1425,7 @@ function update(deltaTime) {
   }
 
   getActiveBarriers().forEach((barrier) => {
-    if (!barrier.active) {
+    if (!isBarrierBlocking(barrier)) {
       return;
     }
     const rect = getBarrierRect(barrier);
@@ -1359,9 +1442,13 @@ function update(deltaTime) {
     if (previousRight <= rect.x && playerRight > rect.x) {
       player.x = rect.x - player.width;
       player.velocityX = 0;
+      barrierPhaseSystem.collisionFeedback = getBarrierRuleSet().feedbackIntensity;
+      barrierPhaseSystem.lastCollisionType = "player";
     } else if (previousLeft >= rect.x + rect.width && playerLeft < rect.x + rect.width) {
       player.x = rect.x + rect.width;
       player.velocityX = 0;
+      barrierPhaseSystem.collisionFeedback = getBarrierRuleSet().feedbackIntensity;
+      barrierPhaseSystem.lastCollisionType = "player";
     }
   });
 
@@ -1373,7 +1460,7 @@ function update(deltaTime) {
   let landingSurface = null;
   if (player.velocityY >= 0) {
     const currentBottom = player.y + player.height;
-    [...getCollisionPlatforms(), ...getActiveBarriers().filter((barrier) => barrier.active).map(getBarrierRect)].forEach((surface) => {
+    [...getCollisionPlatforms(), ...getActiveBarriers().filter(isBarrierBlocking).map(getBarrierRect)].forEach((surface) => {
       const playerLeft = player.x;
       const playerRight = player.x + player.width;
       const overlapsHorizontally = horizontalOverlap(surface, playerLeft, playerRight);
@@ -1395,7 +1482,7 @@ function update(deltaTime) {
     const currentTop = player.y;
     let undersideSurface = null;
     if (player.velocityY < 0) {
-      [...getCollisionPlatforms(), ...getActiveBarriers().filter((barrier) => barrier.active).map(getBarrierRect)].forEach((surface) => {
+      [...getCollisionPlatforms(), ...getActiveBarriers().filter(isBarrierBlocking).map(getBarrierRect)].forEach((surface) => {
         if (surface.type === "ground") {
           return;
         }
