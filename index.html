@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#09080d">
+    <title>Tungsten-Glow Capstan</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="game-header">
+        <div class="title-lockup">
+          <span class="title-kicker">Vacuum Tube Laboratory // 1927</span>
+          <h1>Tungsten-Glow <strong>Capstan</strong></h1>
+        </div>
+        <div class="system-status" aria-label="System status">
+          <span class="status-light" aria-hidden="true"></span>
+          System Ready
+        </div>
+      </header>
+
+      <section class="cabinet" aria-label="Game display">
+        <div class="canvas-frame">
+          <canvas id="gameCanvas" width="1280" height="720">
+            Your browser does not support HTML5 Canvas.
+          </canvas>
+
+          <div id="loadingScreen" class="loading-screen" role="status" aria-live="polite">
+            <div class="tube-loader" aria-hidden="true">
+              <span></span>
+            </div>
+            <p class="loading-label">Initializing filament array</p>
+            <div class="loading-track">
+              <div id="loadingProgress" class="loading-progress"></div>
+            </div>
+          </div>
+        </div>
+        <div class="cabinet-controls" aria-hidden="true">
+          <span></span>
+          <span></span>
+          <span></span>
+        </div>
+      </section>
+
+      <footer class="game-footer">
+        <span>Filament Research Annex</span>
+        <span>Channel 07</span>
+      </footer>
+    </main>
+
+    <script src="game.js"></script>
+  </body>
+</html>
