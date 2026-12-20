@@ -153,6 +153,215 @@ function drawPanel(width, height) {
   }
 }
 
+function drawIndustrialBackground(width, height) {
+  context.save();
+
+  const wallGradient = context.createLinearGradient(0, 0, 0, height);
+  wallGradient.addColorStop(0, "#242129");
+  wallGradient.addColorStop(0.58, "#16151b");
+  wallGradient.addColorStop(1, "#0b0b10");
+  context.fillStyle = wallGradient;
+  context.fillRect(0, 0, width, height);
+
+  context.fillStyle = "#1c1b21";
+  context.fillRect(0, 0, width, height * 0.09);
+  context.fillRect(0, height * 0.09, width * 0.045, height);
+  context.fillRect(width * 0.955, height * 0.09, width * 0.045, height);
+
+  context.strokeStyle = "rgba(151, 145, 137, 0.2)";
+  context.lineWidth = Math.max(1, width / 900);
+  for (let x = width * 0.045; x < width * 0.955; x += width / 10) {
+    context.beginPath();
+    context.moveTo(x, height * 0.09);
+    context.lineTo(x, height);
+    context.stroke();
+  }
+
+  context.fillStyle = "rgba(5, 5, 8, 0.48)";
+  for (let i = 0; i < 7; i += 1) {
+    const bayWidth = width / 8;
+    const bayX = width * 0.095 + i * bayWidth;
+    context.fillRect(bayX, height * 0.14, bayWidth * 0.72, height * 0.42);
+  }
+
+  context.fillStyle = "#353239";
+  context.fillRect(0, height * 0.09, width, Math.max(3, height * 0.012));
+  context.fillStyle = "#09090d";
+  context.fillRect(0, height * 0.102, width, Math.max(2, height * 0.006));
+  context.restore();
+}
+
+function drawMechanicalPipes(width, height) {
+  context.save();
+  context.lineCap = "round";
+
+  const pipeSpecs = [
+    { y: 0.17, start: 0.05, end: 0.36, bend: 0.27, size: 0.018 },
+    { y: 0.27, start: 0.64, end: 0.96, bend: 0.74, size: 0.014 },
+    { y: 0.61, start: 0.02, end: 0.28, bend: 0.18, size: 0.012 }
+  ];
+
+  pipeSpecs.forEach((pipe, index) => {
+    const pipeWidth = Math.max(8, height * pipe.size);
+    const y = height * pipe.y;
+    const startX = width * pipe.start;
+    const endX = width * pipe.end;
+    const bendX = width * pipe.bend;
+    const pipeGradient = context.createLinearGradient(0, y - pipeWidth, 0, y + pipeWidth);
+    pipeGradient.addColorStop(0, index === 1 ? "#77737a" : "#666269");
+    pipeGradient.addColorStop(0.42, "#29282e");
+    pipeGradient.addColorStop(0.62, "#aaa5a0");
+    pipeGradient.addColorStop(1, "#343139");
+
+    context.strokeStyle = "#09090d";
+    context.lineWidth = pipeWidth + 8;
+    context.beginPath();
+    context.moveTo(startX, y);
+    context.lineTo(bendX, y);
+    context.quadraticCurveTo(bendX + (endX - bendX) * 0.45, y - pipeWidth * 2.2, endX, y);
+    context.stroke();
+
+    context.strokeStyle = pipeGradient;
+    context.lineWidth = pipeWidth;
+    context.beginPath();
+    context.moveTo(startX, y);
+    context.lineTo(bendX, y);
+    context.quadraticCurveTo(bendX + (endX - bendX) * 0.45, y - pipeWidth * 2.2, endX, y);
+    context.stroke();
+
+    for (let jointX = startX + pipeWidth * 2.5; jointX < bendX; jointX += width * 0.13) {
+      context.fillStyle = "#77727a";
+      context.fillRect(jointX - pipeWidth * 0.3, y - pipeWidth * 0.85, pipeWidth * 0.6, pipeWidth * 1.7);
+    }
+  });
+
+  context.restore();
+}
+
+function drawAtmosphericLighting(width, height, elapsedTime) {
+  context.save();
+  context.globalCompositeOperation = "screen";
+
+  const pulse = 0.78 + Math.sin(elapsedTime * 1.8) * 0.08;
+  const lightGradient = context.createRadialGradient(
+    width * 0.5,
+    height * 0.34,
+    0,
+    width * 0.5,
+    height * 0.34,
+    width * 0.38
+  );
+  lightGradient.addColorStop(0, `rgba(255, 174, 68, ${0.16 * pulse})`);
+  lightGradient.addColorStop(0.45, "rgba(255, 132, 43, 0.05)");
+  lightGradient.addColorStop(1, "rgba(255, 132, 43, 0)");
+  context.fillStyle = lightGradient;
+  context.fillRect(0, 0, width, height);
+
+  context.fillStyle = `rgba(121, 213, 208, ${0.018 + pulse * 0.008})`;
+  context.beginPath();
+  context.moveTo(width * 0.1, 0);
+  context.lineTo(width * 0.24, 0);
+  context.lineTo(width * 0.42, height);
+  context.lineTo(width * 0.29, height);
+  context.closePath();
+  context.fill();
+  context.restore();
+
+  context.save();
+  context.fillStyle = "#09090d";
+  context.beginPath();
+  context.arc(width * 0.5, height * 0.11, Math.max(12, width * 0.018), 0, Math.PI * 2);
+  context.fill();
+  context.strokeStyle = "#77727a";
+  context.lineWidth = Math.max(2, width / 640);
+  context.stroke();
+  context.shadowColor = "#79d5d0";
+  context.shadowBlur = 18;
+  context.fillStyle = "#79d5d0";
+  context.beginPath();
+  context.arc(width * 0.5, height * 0.11, Math.max(3, width * 0.004), 0, Math.PI * 2);
+  context.fill();
+  context.restore();
+}
+
+function drawTungstenMachinery(width, height, elapsedTime) {
+  context.save();
+  const units = [
+    { x: 0.1, y: 0.58, scale: 0.72 },
+    { x: 0.9, y: 0.58, scale: 0.72 }
+  ];
+
+  units.forEach((unit, index) => {
+    const x = width * unit.x;
+    const y = height * unit.y;
+    const scale = Math.min(width / 1280, height / 720) * unit.scale;
+    const glow = 8 + Math.sin(elapsedTime * 2.1 + index) * 3;
+
+    context.save();
+    context.translate(x, y);
+    context.scale(scale, scale);
+    context.fillStyle = "#27252b";
+    context.strokeStyle = "#77727a";
+    context.lineWidth = 3;
+    context.fillRect(-52, -25, 104, 50);
+    context.strokeRect(-52, -25, 104, 50);
+
+    context.fillStyle = "#0b0a0e";
+    context.fillRect(-38, -14, 76, 28);
+    context.strokeStyle = "#ffad43";
+    context.shadowColor = "#ffad43";
+    context.shadowBlur = glow;
+    context.lineWidth = 3;
+    context.beginPath();
+    context.moveTo(-27, 8);
+    context.lineTo(-27, -5);
+    context.quadraticCurveTo(0, -15, 27, -5);
+    context.lineTo(27, 8);
+    context.stroke();
+    context.restore();
+  });
+  context.restore();
+}
+
+function drawPlatforms(width, height) {
+  context.save();
+
+  const platforms = [
+    { x: 0.08, y: 0.79, w: 0.24, h: 0.025 },
+    { x: 0.38, y: 0.64, w: 0.24, h: 0.025 },
+    { x: 0.68, y: 0.79, w: 0.24, h: 0.025 }
+  ];
+
+  platforms.forEach((platform) => {
+    const x = width * platform.x;
+    const y = height * platform.y;
+    const platformWidth = width * platform.w;
+    const platformHeight = Math.max(12, height * platform.h);
+    const metal = context.createLinearGradient(0, y, 0, y + platformHeight);
+    metal.addColorStop(0, "#aaa59e");
+    metal.addColorStop(0.18, "#55535a");
+    metal.addColorStop(0.7, "#29282e");
+    metal.addColorStop(1, "#111116");
+
+    context.fillStyle = "#09090d";
+    context.fillRect(x - 5, y - 5, platformWidth + 10, platformHeight + 10);
+    context.fillStyle = metal;
+    context.fillRect(x, y, platformWidth, platformHeight);
+    context.fillStyle = "rgba(255, 173, 67, 0.45)";
+    context.fillRect(x, y, platformWidth, Math.max(2, platformHeight * 0.13));
+
+    context.strokeStyle = "#77727a";
+    context.lineWidth = 2;
+    for (let supportX = x + platformWidth * 0.12; supportX < x + platformWidth; supportX += platformWidth * 0.25) {
+      context.beginPath();
+      context.moveTo(supportX, y + platformHeight);
+      context.lineTo(supportX - platformWidth * 0.06, y + platformHeight * 3.2);
+      context.stroke();
+    }
+  });
+  context.restore();
+}
+
 function drawLaboratory(elapsedTime) {
   if (!context) {
     return;
@@ -160,29 +369,15 @@ function drawLaboratory(elapsedTime) {
 
   const width = gameState.viewportWidth;
   const height = gameState.viewportHeight;
-  const background = context.createRadialGradient(
-    width * 0.5,
-    height * 0.4,
-    0,
-    width * 0.5,
-    height * 0.4,
-    width * 0.72
-  );
-  background.addColorStop(0, "#28232a");
-  background.addColorStop(0.55, "#15131a");
-  background.addColorStop(1, "#09080d");
-
-  context.fillStyle = background;
-  context.fillRect(0, 0, width, height);
+  drawIndustrialBackground(width, height);
+  drawMechanicalPipes(width, height);
   drawGrid(width, height);
-
-  const tubeScale = Math.min(width / 1280, height / 720);
-  const tubeY = height * 0.44;
-  drawVacuumTube(width * 0.18, tubeY, tubeScale * 1.05, elapsedTime);
-  drawVacuumTube(width * 0.82, tubeY, tubeScale * 1.05, elapsedTime);
+  drawAtmosphericLighting(width, height, elapsedTime);
+  drawTungstenMachinery(width, height, elapsedTime);
+  drawPlatforms(width, height);
 
   context.save();
-  context.fillStyle = "rgba(255, 173, 67, 0.12)";
+  context.fillStyle = "rgba(255, 173, 67, 0.22)";
   context.font = `${Math.max(12, width * 0.018)}px monospace`;
   context.textAlign = "center";
   context.fillText("ANNEX 07 // FILAMENT ARRAY", width * 0.5, height * 0.2);
