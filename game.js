@@ -29,7 +29,11 @@ const player = {
   onGround: true,
   facing: 1,
   state: "idle",
-  initialized: false
+  initialized: false,
+  health: 100,
+  maxHealth: 100,
+  invulnerableFor: 0,
+  damageFlash: 0
 };
 
 const pressedKeys = new Set();
@@ -568,6 +572,10 @@ function initializePlayer() {
   player.velocityX = 0;
   player.velocityY = 0;
   player.onGround = true;
+  player.health = player.maxHealth;
+  player.invulnerableFor = 0;
+  player.damageFlash = 0;
+  gameState.lost = false;
   player.initialized = true;
 }
 
@@ -725,6 +733,12 @@ function drawPlayer(elapsedTime) {
     return;
   }
 
+  const protectedBlink = player.invulnerableFor > 0 &&
+    Math.floor(gameState.elapsedTime * 12) % 2 === 0;
+  if (protectedBlink) {
+    context.globalAlpha = 0.38;
+  }
+
   const runCycle = player.state === "running"
     ? Math.sin(elapsedTime * 12) * 7
     : Math.sin(elapsedTime * 2.2) * 1.2;
@@ -782,6 +796,7 @@ function drawPlayer(elapsedTime) {
   context.stroke();
 
   context.restore();
+  context.globalAlpha = 1;
 }
 
 function drawIndustrialBackground(width, height) {
@@ -1490,6 +1505,18 @@ function drawCapstanHUD() {
     );
   }
 
+  const healthWidth = 180;
+  context.fillStyle = "rgba(9, 8, 13, 0.9)";
+  context.fillRect(18, height - 52, healthWidth + 32, 34);
+  context.strokeStyle = player.damageFlash > 0 ? "#ff2438" : "#77727a";
+  context.strokeRect(18, height - 52, healthWidth + 32, 34);
+  context.textAlign = "left";
+  context.fillStyle = "#aaa5a0";
+  context.font = "10px monospace";
+  context.fillText("HEALTH", 30, height - 35);
+  context.fillStyle = player.health > 35 ? "#79d5d0" : "#ff4d55";
+  context.fillRect(78, height - 44, healthWidth * (player.health / player.maxHealth), 10);
+
   context.restore();
 }
 
@@ -1524,6 +1551,29 @@ function drawLaboratory(elapsedTime) {
   context.restore();
 
   drawPanel(width, height);
+
+  if (gameState.lost) {
+    context.save();
+    context.fillStyle = "rgba(9, 8, 13, 0.82)";
+    context.fillRect(0, 0, width, height);
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillStyle = "#ff4d55";
+    context.font = `${Math.max(24, width * 0.04)}px monospace`;
+    context.fillText("SYSTEM FAILURE", width * 0.5, height * 0.46);
+    context.fillStyle = "#aaa5a0";
+    context.font = `${Math.max(12, width * 0.014)}px monospace`;
+    context.fillText("OPERATOR LOST", width * 0.5, height * 0.54);
+    context.restore();
+  }
+
+  if (player.damageFlash > 0) {
+    context.save();
+    context.globalAlpha = player.damageFlash * 0.22;
+    context.fillStyle = "#ff2438";
+    context.fillRect(0, 0, width, height);
+    context.restore();
+  }
 }
 
 function runLoadingSequence() {
@@ -1553,6 +1603,8 @@ function runLoadingSequence() {
 
 function update(deltaTime) {
   gameState.elapsedTime += deltaTime;
+  player.invulnerableFor = Math.max(0, player.invulnerableFor - deltaTime);
+  player.damageFlash = Math.max(0, player.damageFlash - deltaTime * 3.4);
   updateBarrierPhases(deltaTime);
   updateGlassAnodes(deltaTime);
   updateCapstan(deltaTime);
@@ -1665,6 +1717,14 @@ function update(deltaTime) {
       player.velocityX = 0;
       barrierPhaseSystem.collisionFeedback = getBarrierRuleSet().feedbackIntensity;
       barrierPhaseSystem.lastCollisionType = "anode";
+      if (anode.overheated && player.invulnerableFor <= 0) {
+        player.health = Math.max(0, player.health - 20);
+        player.invulnerableFor = 1.35;
+        player.damageFlash = 1;
+        if (player.health <= 0) {
+          gameState.lost = true;
+        }
+      }
     }
   });
 
