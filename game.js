@@ -86,6 +86,54 @@ const barrierLayouts = {
 
 let activeBarrierLayout = "annex";
 
+const barrierPhaseSystem = {
+  level: 1,
+  phases: ["red", "amber", "cyan"],
+  phaseIndex: 0,
+  elapsed: 0,
+  warningSeconds: 3,
+  timings: {
+    1: { red: 14, amber: 12, cyan: 14 },
+    2: { red: 10, amber: 9, cyan: 11 }
+  }
+};
+
+function getBarrierPhaseDuration() {
+  const levelTimings =
+    barrierPhaseSystem.timings[barrierPhaseSystem.level] ||
+    barrierPhaseSystem.timings[1];
+  const phase = barrierPhaseSystem.phases[barrierPhaseSystem.phaseIndex];
+  return levelTimings[phase];
+}
+
+function getBarrierPhaseRemaining() {
+  return Math.max(0, getBarrierPhaseDuration() - barrierPhaseSystem.elapsed);
+}
+
+function updateBarrierPhases(deltaTime) {
+  barrierPhaseSystem.elapsed += deltaTime;
+  const duration = getBarrierPhaseDuration();
+
+  if (barrierPhaseSystem.elapsed >= duration) {
+    barrierPhaseSystem.elapsed -= duration;
+    barrierPhaseSystem.phaseIndex =
+      (barrierPhaseSystem.phaseIndex + 1) % barrierPhaseSystem.phases.length;
+  }
+
+  const activePhase = barrierPhaseSystem.phases[barrierPhaseSystem.phaseIndex];
+  getActiveBarriers().forEach((barrier) => {
+    barrier.active = barrier.type === activePhase;
+  });
+}
+
+function setBarrierLevel(level) {
+  barrierPhaseSystem.level = level === 2 ? 2 : 1;
+  barrierPhaseSystem.elapsed = 0;
+  barrierPhaseSystem.phaseIndex = 0;
+  activeBarrierLayout = level === 2 ? "reserve" : "annex";
+  updateBarrierPhases(0);
+}
+
 function getBarrierRect(barrier) {
   return {
     ...barrier,
@@ -818,6 +866,39 @@ function drawEnergyBarriers(elapsedTime) {
   });
 }
 
+function drawBarrierPhaseWarning(elapsedTime) {
+  const remaining = getBarrierPhaseRemaining();
+  if (remaining > barrierPhaseSystem.warningSeconds) {
+    return;
+  }
+
+  const width = gameState.viewportWidth;
+  const nextIndex =
+    (barrierPhaseSystem.phaseIndex + 1) % barrierPhaseSystem.phases.length;
+  const nextPhase = barrierPhaseSystem.phases[nextIndex];
+  const pulse = 0.72 + Math.sin(elapsedTime * 8) * 0.28;
+  const palette = barrierPalette[nextPhase];
+
+  context.save();
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillStyle = `rgba(9, 8, 13, ${0.78 + pulse * 0.12})`;
+  context.fillRect(width * 0.5 - 150, 18, 300, 52);
+  context.strokeStyle = palette.core;
+  context.globalAlpha = pulse;
+  context.lineWidth = 2;
+  context.strokeRect(width * 0.5 - 150, 18, 300, 52);
+  context.globalAlpha = 1;
+  context.fillStyle = palette.core;
+  context.font = "13px monospace";
+  context.fillText(
+    `PHASE SHIFT // ${nextPhase.toUpperCase()} ${Math.ceil(remaining)}s`,
+    width * 0.5,
+    44
+  );
+  context.restore();
+}
+
 function drawLaboratoryCurrent(elapsedTime) {
   const width = gameState.viewportWidth;
   const height = gameState.viewportHeight;
@@ -1121,6 +1202,20 @@ function drawCapstanHUD() {
     95
   );
 
+  const activePhase = barrierPhaseSystem.phases[barrierPhaseSystem.phaseIndex];
+  const phasePalette = barrierPalette[activePhase];
+  context.fillStyle = "rgba(9, 8, 13, 0.88)";
+  context.fillRect(width * 0.5 - 94, height - 62, 188, 44);
+  context.strokeStyle = phasePalette.core;
+  context.strokeRect(width * 0.5 - 94, height - 62, 188, 44);
+  context.textAlign = "center";
+  context.fillStyle = phasePalette.core;
+  context.fillText(
+    `${activePhase.toUpperCase()} PHASE // ${getBarrierPhaseRemaining().toFixed(1)}s`,
+    width * 0.5,
+    height - 40
+  );
+
   context.restore();
 }
 
@@ -1139,6 +1234,7 @@ function drawLaboratory(elapsedTime) {
   drawTungstenMachinery(width, height, elapsedTime);
   drawPlatforms(width, height);
   drawEnergyBarriers(elapsedTime);
+  drawBarrierPhaseWarning(elapsedTime);
   drawDestination();
   drawBarge();
   drawTungstenCapstan(elapsedTime);
@@ -1182,6 +1278,7 @@ function runLoadingSequence() {
 
 function update(deltaTime) {
   gameState.elapsedTime += deltaTime;
+  updateBarrierPhases(deltaTime);
   updateCapstan(deltaTime);
   updateBarge(deltaTime);
 
@@ -1365,6 +1462,7 @@ function initializeGame() {
 
   resizeCanvas();
   initializePlayer();
+  setBarrierLevel(barrierPhaseSystem.level);
   runLoadingSequence();
   gameState.running = true;
   gameState.lastFrameTime = 0;
