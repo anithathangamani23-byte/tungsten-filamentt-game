@@ -1,22 +1,59 @@
 "use strict";
 
 const canvas = document.getElementById("gameCanvas");
-const context = canvas.getContext("2d");
+const context = canvas ? canvas.getContext("2d") : null;
 const loadingScreen = document.getElementById("loadingScreen");
 const loadingProgress = document.getElementById("loadingProgress");
 
-function resizeCanvas() {
-  const bounds = canvas.getBoundingClientRect();
-  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-  const width = Math.max(1, Math.round(bounds.width * pixelRatio));
-  const height = Math.max(1, Math.round(bounds.height * pixelRatio));
+const gameState = {
+  running: false,
+  elapsedTime: 0,
+  lastFrameTime: 0,
+  viewportWidth: 1280,
+  viewportHeight: 720,
+  pixelRatio: 1
+};
 
-  if (canvas.width !== width || canvas.height !== height) {
-    canvas.width = width;
-    canvas.height = height;
+function resizeCanvas() {
+  if (!canvas || !context) {
+    return;
   }
 
-  drawLaboratory();
+  const bounds = canvas.getBoundingClientRect();
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+  const width = Math.max(1, bounds.width);
+  const height = Math.max(1, bounds.height);
+  const backingWidth = Math.round(width * pixelRatio);
+  const backingHeight = Math.round(height * pixelRatio);
+
+  if (canvas.width !== backingWidth || canvas.height !== backingHeight) {
+    canvas.width = backingWidth;
+    canvas.height = backingHeight;
+  }
+
+  gameState.viewportWidth = width;
+  gameState.viewportHeight = height;
+  gameState.pixelRatio = pixelRatio;
+  context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+}
+
+function clearCanvas() {
+  if (!context) {
+    return;
+  }
+
+  context.save();
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.restore();
+  context.setTransform(
+    gameState.pixelRatio,
+    0,
+    0,
+    gameState.pixelRatio,
+    0,
+    0
+  );
 }
 
 function drawGrid(width, height) {
@@ -40,7 +77,7 @@ function drawGrid(width, height) {
   context.restore();
 }
 
-function drawVacuumTube(x, y, scale) {
+function drawVacuumTube(x, y, scale, elapsedTime) {
   context.save();
   context.translate(x, y);
   context.scale(scale, scale);
@@ -78,7 +115,7 @@ function drawVacuumTube(x, y, scale) {
   context.stroke();
 
   context.shadowColor = "#ffad43";
-  context.shadowBlur = 18;
+  context.shadowBlur = 16 + Math.sin(elapsedTime * 2.4) * 3;
   context.strokeStyle = "#ffd38a";
   context.lineWidth = 3;
   context.beginPath();
@@ -116,13 +153,13 @@ function drawPanel(width, height) {
   }
 }
 
-function drawLaboratory() {
+function drawLaboratory(elapsedTime) {
   if (!context) {
     return;
   }
 
-  const width = canvas.width;
-  const height = canvas.height;
+  const width = gameState.viewportWidth;
+  const height = gameState.viewportHeight;
   const background = context.createRadialGradient(
     width * 0.5,
     height * 0.4,
@@ -141,8 +178,8 @@ function drawLaboratory() {
 
   const tubeScale = Math.min(width / 1280, height / 720);
   const tubeY = height * 0.44;
-  drawVacuumTube(width * 0.18, tubeY, tubeScale * 1.05);
-  drawVacuumTube(width * 0.82, tubeY, tubeScale * 1.05);
+  drawVacuumTube(width * 0.18, tubeY, tubeScale * 1.05, elapsedTime);
+  drawVacuumTube(width * 0.82, tubeY, tubeScale * 1.05, elapsedTime);
 
   context.save();
   context.fillStyle = "rgba(255, 173, 67, 0.12)";
@@ -155,6 +192,10 @@ function drawLaboratory() {
 }
 
 function runLoadingSequence() {
+  if (!loadingScreen || !loadingProgress) {
+    return;
+  }
+
   const stages = [18, 43, 71, 100];
   let stageIndex = 0;
 
@@ -175,10 +216,52 @@ function runLoadingSequence() {
   window.setTimeout(advance, 180);
 }
 
+function update(deltaTime) {
+  gameState.elapsedTime += deltaTime;
+}
+
+function render() {
+  if (!context) {
+    return;
+  }
+
+  clearCanvas();
+  drawLaboratory(gameState.elapsedTime);
+}
+
+function gameLoop(timestamp) {
+  if (!gameState.running) {
+    return;
+  }
+
+  if (!gameState.lastFrameTime) {
+    gameState.lastFrameTime = timestamp;
+  }
+
+  const deltaTime = Math.min((timestamp - gameState.lastFrameTime) / 1000, 0.1);
+  gameState.lastFrameTime = timestamp;
+
+  update(deltaTime);
+  render();
+  window.requestAnimationFrame(gameLoop);
+}
+
 function initializeGame() {
+  if (!canvas || !context) {
+    return;
+  }
+
   resizeCanvas();
   runLoadingSequence();
+  gameState.running = true;
+  gameState.lastFrameTime = 0;
+  window.requestAnimationFrame(gameLoop);
 }
 
 window.addEventListener("resize", resizeCanvas);
-window.addEventListener("DOMContentLoaded", initializeGame);
+
+if (document.readyState === "loading") {
+  window.addEventListener("DOMContentLoaded", initializeGame, { once: true });
+} else {
+  initializeGame();
+}
