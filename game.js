@@ -69,10 +69,12 @@ const tungstenCapstan = {
   maxChainLength: 620,
   anchorNormalizedX: 0.96,
   anchorNormalizedY: 0.72,
-  ratchetFlash: 0
+  ratchetFlash: 0,
+  active: false
 };
 
 let ratchetRequested = false;
+let capstanActivateRequested = false;
 
 function getCapstanPosition() {
   return {
@@ -89,7 +91,27 @@ function updateCapstan(deltaTime) {
     Math.hypot(playerCenterX - position.x, playerCenterY - position.y) <=
     tungstenCapstan.interactionRange;
 
-  if (ratchetRequested && tungstenCapstan.inRange && tungstenCapstan.ratchetCooldown <= 0) {
+  if (capstanActivateRequested) {
+    if (!tungstenCapstan.active && tungstenCapstan.inRange) {
+      tungstenCapstan.active = true;
+      player.state = "operating";
+    } else if (tungstenCapstan.active) {
+      tungstenCapstan.active = false;
+      player.state = "idle";
+    }
+  }
+  capstanActivateRequested = false;
+
+  if (!tungstenCapstan.inRange && tungstenCapstan.active) {
+    tungstenCapstan.active = false;
+  }
+
+  if (
+    ratchetRequested &&
+    tungstenCapstan.active &&
+    tungstenCapstan.inRange &&
+    tungstenCapstan.ratchetCooldown <= 0
+  ) {
     const canPull = tungstenCapstan.chainLength > tungstenCapstan.minChainLength;
     if (canPull) {
       tungstenCapstan.targetRotationSpeed = tungstenCapstan.ratchetStep;
@@ -745,6 +767,44 @@ function drawAnchorChain() {
   context.restore();
 }
 
+function drawCapstanHUD() {
+  const width = gameState.viewportWidth;
+  const height = gameState.viewportHeight;
+  const position = getCapstanPosition();
+
+  context.save();
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+
+  if (tungstenCapstan.inRange && !tungstenCapstan.active) {
+    const promptY = position.y - Math.max(90, height * 0.14);
+    context.fillStyle = "rgba(9, 8, 13, 0.88)";
+    context.fillRect(position.x - 86, promptY - 20, 172, 40);
+    context.strokeStyle = "#79d5d0";
+    context.lineWidth = 1;
+    context.strokeRect(position.x - 86, promptY - 20, 172, 40);
+    context.fillStyle = "#79d5d0";
+    context.font = `${Math.max(11, width * 0.011)}px monospace`;
+    context.fillText("[ E ] ENGAGE CAPSTAN", position.x, promptY);
+  }
+
+  if (tungstenCapstan.active) {
+    context.fillStyle = "rgba(9, 8, 13, 0.9)";
+    context.fillRect(18, 18, Math.min(280, width * 0.34), 58);
+    context.strokeStyle = "#ffad43";
+    context.strokeRect(18, 18, Math.min(280, width * 0.34), 58);
+    context.fillStyle = "#ffd38a";
+    context.font = `${Math.max(12, width * 0.012)}px monospace`;
+    context.textAlign = "left";
+    context.fillText("CAPSTAN ENGAGED", 34, 38);
+    context.fillStyle = "#79d5d0";
+    context.font = `${Math.max(10, width * 0.009)}px monospace`;
+    context.fillText("E: ratchet  |  E/Escape: release", 34, 60);
+  }
+
+  context.restore();
+}
+
 function drawLaboratory(elapsedTime) {
   if (!context) {
     return;
@@ -760,6 +820,7 @@ function drawLaboratory(elapsedTime) {
   drawPlatforms(width, height);
   drawTungstenCapstan(elapsedTime);
   drawAnchorChain();
+  drawCapstanHUD();
 
   context.save();
   context.fillStyle = "rgba(255, 173, 67, 0.22)";
@@ -804,6 +865,10 @@ function update(deltaTime) {
   const movingRight = pressedKeys.has("arrowright") || pressedKeys.has("d");
   const direction = (movingRight ? 1 : 0) - (movingLeft ? 1 : 0);
 
+  if (tungstenCapstan.active) {
+    player.velocityX = 0;
+    player.state = "operating";
+  } else
   if (direction !== 0) {
     const targetVelocity = direction * player.speed;
     const velocityChange = player.acceleration * deltaTime;
@@ -823,7 +888,7 @@ function update(deltaTime) {
     player.state = "idle";
   }
 
-  if (jumpRequested && player.onGround) {
+  if (jumpRequested && player.onGround && !tungstenCapstan.active) {
     player.velocityY = -player.jumpStrength;
     player.onGround = false;
   }
@@ -969,8 +1034,16 @@ window.addEventListener("keydown", (event) => {
     }
     pressedKeys.add(key);
   }
-  if (["e", "enter"].includes(key) && !event.repeat) {
-    ratchetRequested = true;
+  if (key === "e" && !event.repeat) {
+    if (tungstenCapstan.active) {
+      ratchetRequested = true;
+    } else {
+      capstanActivateRequested = true;
+    }
+  }
+  if (key === "escape" && tungstenCapstan.active && !event.repeat) {
+    tungstenCapstan.active = false;
+    player.state = "idle";
   }
 });
 
