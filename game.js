@@ -94,8 +94,25 @@ function createGlassAnode(normalizedX, normalizedY, normalizedWidth, normalizedH
     height: normalizedHeight,
     temperature: 22,
     maxTemperature: 120,
-    active: false
+    warningThreshold: 82,
+    overheatingThreshold: 112,
+    activeDuration: 6,
+    cooldownDuration: 5,
+    cycleElapsed: 0,
+    cooldownRemaining: 0,
+    state: "idle",
+    active: false,
+    overheated: false
   };
+}
+
+const glassAnodeHazardSettings = {
+  1: { activeDuration: 6, cooldownDuration: 5, warningThreshold: 82, heatingRate: 13, coolingRate: 10 },
+  2: { activeDuration: 4.5, cooldownDuration: 7, warningThreshold: 76, heatingRate: 18, coolingRate: 8 }
+};
+
+function getAnodeHazardSettings() {
+  return glassAnodeHazardSettings[barrierPhaseSystem.level] || glassAnodeHazardSettings[1];
 }
 
 const glassAnodeLayouts = {
@@ -123,13 +140,48 @@ function getGlassAnodeRect(anode) {
 }
 
 function updateGlassAnodes(deltaTime) {
+  const settings = getAnodeHazardSettings();
   getActiveGlassAnodes().forEach((anode, index) => {
-    anode.active = Math.sin(gameState.elapsedTime * 0.75 + index * 1.8) > 0.2;
-    const targetTemperature = anode.active ? anode.maxTemperature : 22;
-    const temperatureRate = anode.active ? 18 : 10;
-    const difference = targetTemperature - anode.temperature;
-    anode.temperature += Math.sign(difference)
-      * Math.min(Math.abs(difference), temperatureRate * deltaTime);
+    anode.warningThreshold = settings.warningThreshold;
+    anode.activeDuration = settings.activeDuration;
+    anode.cooldownDuration = settings.cooldownDuration;
+    anode.cycleElapsed += deltaTime;
+
+    if (anode.cooldownRemaining > 0) {
+      anode.cooldownRemaining = Math.max(0, anode.cooldownRemaining - deltaTime);
+      anode.active = false;
+      anode.state = anode.cooldownRemaining > 0 ? "cooldown" : "idle";
+    } else if (anode.cycleElapsed >= anode.activeDuration) {
+      anode.active = false;
+      anode.cycleElapsed = 0;
+      anode.state = "cooldown";
+      anode.cooldownRemaining = anode.cooldownDuration;
+    } else {
+      anode.active = anode.cycleElapsed < anode.activeDuration;
+      anode.state = anode.active ? "active" : "idle";
+    }
+
+    if (anode.active) {
+      anode.temperature = Math.min(
+        anode.maxTemperature,
+        anode.temperature + settings.heatingRate * deltaTime
+      );
+    } else {
+      anode.temperature = Math.max(
+        22,
+        anode.temperature - settings.coolingRate * deltaTime
+      );
+    }
+
+    anode.overheated = anode.temperature >= anode.overheatingThreshold;
+    if (anode.overheated) {
+      anode.active = false;
+      anode.state = "overheat";
+      anode.cooldownRemaining = anode.cooldownDuration;
+      anode.cycleElapsed = 0;
+    } else if (anode.active && anode.temperature >= anode.warningThreshold) {
+      anode.state = "warning";
+    }
   });
 }
 
@@ -941,12 +993,21 @@ function drawGlassAnodes(elapsedTime) {
     const rect = getGlassAnodeRect(anode);
     const heat = Math.max(0, Math.min(1, (anode.temperature - 22) / (anode.maxTemperature - 22)));
     const pulse = 0.72 + Math.sin(elapsedTime * 4.5 + index) * 0.18;
+    const warning = anode.state === "warning";
+    const overheated = anode.state === "overheat";
+    const cooling = anode.state === "cooldown";
 
     context.save();
     context.translate(rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
 
-    context.fillStyle = `rgba(121, 213, 208, ${0.06 + heat * 0.07})`;
-    context.strokeStyle = `rgba(205, 235, 232, ${0.48 + pulse * 0.16})`;
+    context.fillStyle = overheated
+      ? `rgba(255, 55, 55, ${0.18 + pulse * 0.12})`
+      : `rgba(121, 213, 208, ${0.06 + heat * 0.07})`;
+    context.strokeStyle = overheated
+      ? `rgba(255, 95, 72, ${0.75 + pulse * 0.2})`
+      : warning
+        ? `rgba(255, 173, 67, ${0.75 + pulse * 0.2})`
+        : `rgba(205, 235, 232, ${0.48 + pulse * 0.16})`;
     context.lineWidth = 2;
     context.beginPath();
     context.moveTo(-rect.width * 0.38, rect.height * 0.5);
@@ -957,10 +1018,10 @@ function drawGlassAnodes(elapsedTime) {
     context.fill();
     context.stroke();
 
-    context.shadowColor = anode.active ? "#79d5d0" : "#ffad43";
-    context.shadowBlur = (anode.active ? 18 : 8) * pulse;
-    context.strokeStyle = anode.active ? "#a8fff7" : "#ffd38a";
-    context.fillStyle = anode.active ? "#79d5d0" : "#ffad43";
+    context.shadowColor = overheated ? "#ff2438" : warning ? "#ffad43" : anode.active ? "#79d5d0" : "#77727a";
+    context.shadowBlur = (overheated || warning ? 24 : anode.active ? 18 : 8) * pulse;
+    context.strokeStyle = overheated ? "#ff5a50" : warning ? "#ffd38a" : anode.active ? "#a8fff7" : "#aaa5a0";
+    context.fillStyle = overheated ? "#ff2438" : warning ? "#ffad43" : anode.active ? "#79d5d0" : "#77727a";
     context.lineWidth = 2.5;
     context.beginPath();
     context.moveTo(-rect.width * 0.2, rect.height * 0.34);
@@ -969,10 +1030,23 @@ function drawGlassAnodes(elapsedTime) {
     context.lineTo(rect.width * 0.2, rect.height * 0.34);
     context.stroke();
 
-    context.globalAlpha = anode.active ? 0.9 : 0.45;
+    context.globalAlpha = overheated || warning ? 1 : anode.active ? 0.9 : 0.45;
     context.beginPath();
     context.arc(0, -rect.height * 0.18, 4 + heat * 3, 0, Math.PI * 2);
     context.fill();
+
+    if (warning || overheated) {
+      context.shadowBlur = 0;
+      context.fillStyle = overheated ? "#ff2438" : "#ffd38a";
+      context.font = "10px monospace";
+      context.textAlign = "center";
+      context.fillText(overheated ? "OVERHEAT" : "WARNING", 0, -rect.height * 0.7);
+    } else if (cooling) {
+      context.fillStyle = "#79d5d0";
+      context.font = "9px monospace";
+      context.textAlign = "center";
+      context.fillText("COOL", 0, -rect.height * 0.7);
+    }
 
     context.globalAlpha = 0.9;
     context.shadowBlur = 0;
@@ -1398,6 +1472,23 @@ function drawCapstanHUD() {
     width * 0.5,
     height - 40
   );
+
+  const hazardousAnode = getActiveGlassAnodes().find((anode) =>
+    ["warning", "overheat"].includes(anode.state)
+  );
+  if (hazardousAnode) {
+    const warningColor = hazardousAnode.state === "overheat" ? "#ff2438" : "#ffad43";
+    context.fillStyle = "rgba(9, 8, 13, 0.9)";
+    context.fillRect(width * 0.5 - 120, 78, 240, 38);
+    context.strokeStyle = warningColor;
+    context.strokeRect(width * 0.5 - 120, 78, 240, 38);
+    context.fillStyle = warningColor;
+    context.fillText(
+      `${hazardousAnode.state.toUpperCase()} // ${Math.round(hazardousAnode.temperature)} C`,
+      width * 0.5,
+      97
+    );
+  }
 
   context.restore();
 }
