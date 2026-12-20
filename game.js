@@ -14,6 +14,35 @@ const gameState = {
   pixelRatio: 1
 };
 
+const player = {
+  x: 0,
+  y: 0,
+  width: 34,
+  height: 58,
+  speed: 230,
+  facing: 1,
+  state: "idle",
+  initialized: false
+};
+
+const pressedKeys = new Set();
+
+function initializePlayer() {
+  const groundY = gameState.viewportHeight * 0.81 - player.height;
+  player.x = gameState.viewportWidth * 0.5 - player.width * 0.5;
+  player.y = Math.max(0, groundY);
+  player.initialized = true;
+}
+
+function clampPlayerToBoundaries() {
+  if (!player.initialized) {
+    return;
+  }
+
+  player.x = Math.max(0, Math.min(gameState.viewportWidth - player.width, player.x));
+  player.y = Math.max(0, Math.min(gameState.viewportHeight - player.height, player.y));
+}
+
 function resizeCanvas() {
   if (!canvas || !context) {
     return;
@@ -35,6 +64,7 @@ function resizeCanvas() {
   gameState.viewportHeight = height;
   gameState.pixelRatio = pixelRatio;
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  clampPlayerToBoundaries();
 }
 
 function clearCanvas() {
@@ -151,6 +181,70 @@ function drawPanel(width, height) {
     context.arc(x, y, 3, 0, Math.PI * 2);
     context.fill();
   }
+}
+
+function drawPlayer(elapsedTime) {
+  if (!player.initialized) {
+    return;
+  }
+
+  const runCycle = player.state === "running"
+    ? Math.sin(elapsedTime * 12) * 7
+    : Math.sin(elapsedTime * 2.2) * 1.2;
+
+  context.save();
+  context.translate(player.x + player.width * 0.5, player.y + player.height * 0.5);
+  context.scale(player.facing, 1);
+
+  context.fillStyle = "rgba(0, 0, 0, 0.38)";
+  context.beginPath();
+  context.ellipse(0, player.height * 0.5 + 3, player.width * 0.62, 5, 0, 0, Math.PI * 2);
+  context.fill();
+
+  context.strokeStyle = "#77727a";
+  context.fillStyle = "#302e35";
+  context.lineWidth = 3;
+
+  context.beginPath();
+  context.moveTo(-7, 17);
+  context.lineTo(-11 + runCycle * 0.35, 28);
+  context.stroke();
+  context.beginPath();
+  context.moveTo(7, 17);
+  context.lineTo(11 - runCycle * 0.35, 28);
+  context.stroke();
+
+  context.fillStyle = "#3d3941";
+  context.strokeRect(-13, -13, 26, 32);
+  context.fillRect(-13, -13, 26, 32);
+
+  context.fillStyle = "#17151b";
+  context.beginPath();
+  context.arc(0, -22, 11, 0, Math.PI * 2);
+  context.fill();
+  context.strokeStyle = "#aaa5a0";
+  context.stroke();
+
+  context.shadowColor = "#79d5d0";
+  context.shadowBlur = 9;
+  context.fillStyle = "#79d5d0";
+  context.fillRect(3, -24, 8, 4);
+
+  context.shadowColor = "#ffad43";
+  context.shadowBlur = 10;
+  context.fillStyle = "#ffd38a";
+  context.fillRect(-3, -5, 6, 10);
+
+  context.shadowBlur = 0;
+  context.strokeStyle = "#77727a";
+  context.beginPath();
+  context.moveTo(-13, -6);
+  context.lineTo(-21 - runCycle * 0.22, 8);
+  context.moveTo(13, -6);
+  context.lineTo(21 + runCycle * 0.22, 8);
+  context.stroke();
+
+  context.restore();
 }
 
 function drawIndustrialBackground(width, height) {
@@ -413,6 +507,20 @@ function runLoadingSequence() {
 
 function update(deltaTime) {
   gameState.elapsedTime += deltaTime;
+
+  const movingLeft = pressedKeys.has("arrowleft") || pressedKeys.has("a");
+  const movingRight = pressedKeys.has("arrowright") || pressedKeys.has("d");
+  const direction = (movingRight ? 1 : 0) - (movingLeft ? 1 : 0);
+
+  if (direction !== 0) {
+    player.x += direction * player.speed * deltaTime;
+    player.facing = direction;
+    player.state = "running";
+  } else {
+    player.state = "idle";
+  }
+
+  clampPlayerToBoundaries();
 }
 
 function render() {
@@ -422,6 +530,7 @@ function render() {
 
   clearCanvas();
   drawLaboratory(gameState.elapsedTime);
+  drawPlayer(gameState.elapsedTime);
 }
 
 function gameLoop(timestamp) {
@@ -447,6 +556,7 @@ function initializeGame() {
   }
 
   resizeCanvas();
+  initializePlayer();
   runLoadingSequence();
   gameState.running = true;
   gameState.lastFrameTime = 0;
@@ -454,6 +564,22 @@ function initializeGame() {
 }
 
 window.addEventListener("resize", resizeCanvas);
+
+window.addEventListener("keydown", (event) => {
+  const key = event.key.toLowerCase();
+  if (["arrowleft", "arrowright", "a", "d"].includes(key)) {
+    event.preventDefault();
+    pressedKeys.add(key);
+  }
+});
+
+window.addEventListener("keyup", (event) => {
+  pressedKeys.delete(event.key.toLowerCase());
+});
+
+window.addEventListener("blur", () => {
+  pressedKeys.clear();
+});
 
 if (document.readyState === "loading") {
   window.addEventListener("DOMContentLoaded", initializeGame, { once: true });
