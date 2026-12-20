@@ -529,6 +529,22 @@ function updateLevelTwoHauling(deltaTime) {
       Math.min(1, deltaTime * 12);
     capstan.rotation += capstan.rotationSpeed * deltaTime;
 
+    if (capstan.active && capstan.rotationSpeed > 0.01) {
+      capstan.chainLength = Math.max(
+        capstan.minChainLength,
+        capstan.chainLength - 18 * deltaTime
+      );
+      capstan.chainTension = Math.min(
+        1,
+        capstan.chainTension + 0.16 * deltaTime
+      );
+    } else {
+      capstan.chainTension = Math.max(
+        0.25,
+        capstan.chainTension - 0.08 * deltaTime
+      );
+    }
+
     if (targetBarge.completed) {
       targetBarge.velocityX *= Math.pow(0.08, deltaTime);
     } else {
@@ -2837,6 +2853,19 @@ canvas.addEventListener("click", (event) => {
 
 window.addEventListener("keydown", (event) => {
   const key = event.code === "Space" ? "space" : event.key.toLowerCase();
+  if (
+    key === "escape" &&
+    !gameState.menuOpen &&
+    (tungstenCapstan.active || levelTwoCapstans.some((capstan) => capstan.active))
+  ) {
+    event.preventDefault();
+    tungstenCapstan.active = false;
+    levelTwoCapstans.forEach((capstan) => {
+      capstan.active = false;
+    });
+    player.state = "idle";
+    return;
+  }
   if (!gameState.menuOpen && (key === "escape" || key === "p")) {
     event.preventDefault();
     if (gameState.mode === "playing") {
