@@ -1698,7 +1698,7 @@ function drawAnchorChain() {
   context.restore();
 }
 
-function drawCapstanHUD() {
+function drawLegacyCapstanHUD() {
   const width = gameState.viewportWidth;
   const height = gameState.viewportHeight;
   const position = getCapstanPosition();
@@ -1815,6 +1815,98 @@ function drawCapstanHUD() {
   context.fillText("HEALTH", 30, height - 35);
   context.fillStyle = player.health > 35 ? "#79d5d0" : "#ff4d55";
   context.fillRect(78, height - 44, healthWidth * (player.health / player.maxHealth), 10);
+
+  context.restore();
+}
+
+function drawCapstanHUD() {
+  const width = gameState.viewportWidth;
+  const height = gameState.viewportHeight;
+  const scale = Math.max(0.78, Math.min(width / 1280, 1));
+  const leftWidth = Math.min(250, width * 0.27);
+  const rightWidth = Math.min(220, width * 0.24);
+  const activePhase = barrierPhaseSystem.phases[barrierPhaseSystem.phaseIndex];
+  const phaseColor = barrierPalette[activePhase].core;
+
+  context.save();
+  context.textBaseline = "middle";
+  context.font = `${Math.max(9, 10 * scale)}px monospace`;
+
+  context.fillStyle = "rgba(9, 8, 13, 0.88)";
+  context.fillRect(14, 14, leftWidth, 116);
+  context.strokeStyle = "#77727a";
+  context.strokeRect(14, 14, leftWidth, 116);
+  context.textAlign = "left";
+  context.fillStyle = "#79d5d0";
+  context.fillText(`LEVEL ${barrierPhaseSystem.level} // ${barrierPhaseSystem.level === 1 ? "GUIDED" : "SPLIT-LANE"}`, 26, 34);
+  context.fillStyle = "#aaa5a0";
+  context.fillText("HEALTH", 26, 58);
+  context.fillStyle = "#302e35";
+  context.fillRect(82, 50, leftWidth - 96, 8);
+  context.fillStyle = player.health > 35 ? "#79d5d0" : "#ff4d55";
+  context.fillRect(82, 50, (leftWidth - 96) * player.health / player.maxHealth, 8);
+  context.fillStyle = "#aaa5a0";
+  context.fillText("CHAIN", 26, 82);
+  context.fillStyle = "#302e35";
+  context.fillRect(82, 74, leftWidth - 96, 8);
+  context.fillStyle = "#ffad43";
+  context.fillRect(82, 74, (leftWidth - 96) * tungstenCapstan.chainTension, 8);
+  context.fillStyle = "#aaa5a0";
+  context.fillText("CAPSTAN", 26, 106);
+  const activeCapstan = barrierPhaseSystem.level === 2
+    ? levelTwoCapstans.find((capstan) => capstan.active)
+    : tungstenCapstan.active ? tungstenCapstan : null;
+  context.fillStyle = activeCapstan ? "#79d5d0" : "#77727a";
+  context.fillText(activeCapstan ? "ENGAGED" : "STANDBY", 90, 106);
+
+  context.fillStyle = "rgba(9, 8, 13, 0.88)";
+  context.fillRect(width - rightWidth - 14, 14, rightWidth, 116);
+  context.strokeStyle = "#77727a";
+  context.strokeRect(width - rightWidth - 14, 14, rightWidth, 116);
+  context.fillStyle = "#aaa5a0";
+  context.fillText("CURRENT", width - rightWidth, 34);
+  context.fillStyle = laboratoryCurrent.strength > 0.75 ? "#ff7548" : laboratoryCurrent.strength > 0.5 ? "#ffad43" : "#79d5d0";
+  context.fillText(`${laboratoryCurrent.levelPreset.toUpperCase()} ${Math.round(laboratoryCurrent.strength * 100)}%`, width - rightWidth, 58);
+  context.fillStyle = "#aaa5a0";
+  context.fillText("RED / AMBER / CYAN", width - rightWidth, 82);
+  context.fillStyle = phaseColor;
+  context.fillText(`${activePhase.toUpperCase()} // ${getBarrierPhaseRemaining().toFixed(1)}s`, width - rightWidth, 106);
+
+  context.fillStyle = "rgba(9, 8, 13, 0.88)";
+  context.fillRect(14, height - 82, 270, 68);
+  context.strokeStyle = "#77727a";
+  context.strokeRect(14, height - 82, 270, 68);
+  context.fillStyle = "#79d5d0";
+  if (barrierPhaseSystem.level === 2) {
+    context.fillText(
+      `UPPER ${Math.round(levelTwoBarges[0].progress * 100)}% // ${levelTwoBarges[0].completed ? "DONE" : "ACTIVE"}`,
+      26,
+      height - 58
+    );
+    context.fillText(
+      `LOWER ${Math.round(levelTwoBarges[1].progress * 100)}% // ${levelTwoBarges[1].completed ? "DONE" : "ACTIVE"}`,
+      26,
+      height - 34
+    );
+  } else {
+    context.fillText(`BARGE ${Math.round(barge.progress * 100)}%`, 26, height - 58);
+    context.fillStyle = barge.progress >= 0.995 ? "#79d5d0" : "#aaa5a0";
+    context.fillText(barge.progress >= 0.995 ? "OBJECTIVE COMPLETE" : "OBJECTIVE: REACH DESTINATION", 26, height - 34);
+  }
+
+  const hazardousAnode = getActiveGlassAnodes().find((anode) =>
+    ["warning", "overheat"].includes(anode.state)
+  );
+  if (hazardousAnode) {
+    const warningColor = hazardousAnode.state === "overheat" ? "#ff2438" : "#ffad43";
+    context.fillStyle = "rgba(9, 8, 13, 0.92)";
+    context.fillRect(width * 0.5 - 128, 14, 256, 38);
+    context.strokeStyle = warningColor;
+    context.strokeRect(width * 0.5 - 128, 14, 256, 38);
+    context.textAlign = "center";
+    context.fillStyle = warningColor;
+    context.fillText(`ANODE ${hazardousAnode.state.toUpperCase()} // ${Math.round(hazardousAnode.temperature)} C`, width * 0.5, 33);
+  }
 
   context.restore();
 }
