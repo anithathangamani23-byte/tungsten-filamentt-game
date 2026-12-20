@@ -563,7 +563,7 @@ function updateLevelTwoHauling(deltaTime) {
         (0.55 + laboratoryCurrent.strength * 0.45);
       const netForce = haulingForce - resistance - currentForce;
 
-      if (netForce > 0 && capstanPosition.x > bargePosition.x) {
+      if (netForce > 0 && capstanPosition.x < bargePosition.x) {
         targetBarge.velocityX -=
           (netForce / targetBarge.weight) * deltaTime;
       } else {
@@ -2563,6 +2563,15 @@ function startSelectedLevel(level) {
     laboratoryCurrent.levelPreset = "calm";
     laboratoryCurrent.strength = laboratoryCurrent.presets.calm;
     barge.weight = levelOneConfig.bargeWeight;
+    barge.normalizedX = barge.startNormalizedX;
+    barge.velocityX = 0;
+    barge.progress = 0;
+    tungstenCapstan.active = false;
+    tungstenCapstan.rotation = 0;
+    tungstenCapstan.rotationSpeed = 0;
+    tungstenCapstan.targetRotationSpeed = 0;
+    tungstenCapstan.chainLength = 520;
+    tungstenCapstan.chainTension = 0.5;
     barrierPhaseSystem.warningSeconds = 4;
     setBarrierLevel(1);
   }
@@ -2604,6 +2613,20 @@ function configureLevelTwo() {
   barge.weight = 225;
   player.x = gameState.viewportWidth * 0.18 - player.width * 0.5;
   player.y = gameState.viewportHeight * 0.76 - player.height;
+  levelTwoBarges.forEach((targetBarge) => {
+    targetBarge.normalizedX = targetBarge.startNormalizedX;
+    targetBarge.velocityX = 0;
+    targetBarge.progress = 0;
+    targetBarge.completed = false;
+  });
+  levelTwoCapstans.forEach((capstan) => {
+    capstan.active = false;
+    capstan.rotation = 0;
+    capstan.rotationSpeed = 0;
+    capstan.targetRotationSpeed = 0;
+    capstan.chainLength = 520;
+    capstan.chainTension = 0.5;
+  });
   gameState.levelName = "Hard Split-Lane";
   gameState.levelEnvironment = "complex";
 }
@@ -2864,6 +2887,7 @@ window.addEventListener("keydown", (event) => {
       capstan.active = false;
     });
     player.state = "idle";
+    gameState.mode = "paused";
     return;
   }
   if (!gameState.menuOpen && (key === "escape" || key === "p")) {
